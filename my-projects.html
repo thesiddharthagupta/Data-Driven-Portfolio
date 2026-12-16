@@ -40,6 +40,7 @@
     </style>
 </head>
 <body class="projects-page">
+    <div id="bg-container" aria-hidden="true"></div>
 
     <!-- Navigation -->
     <nav class="navbar scrolled"> <!-- Always scrolled on subpages -->
@@ -57,7 +58,6 @@
     </nav>
 
     <section class="projects-hero" id="projects-hero-section">
-        <canvas id="projects-neural-canvas" class="neural-canvas"></canvas>
         <div class="container">
             <h1 class="section-title">All <span>Projects</span></h1>
             <p class="section-subtitle">A comprehensive archive of my technical journey, from open-source contributions to personal experiments.</p>
@@ -84,7 +84,20 @@
     </footer>
 
     <script src="data.js"></script>
-    <script src="neural-grid.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r134/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/vanta@latest/dist/vanta.net.min.js"></script>
+    <script>
+        VANTA.NET({
+            el: "#bg-container",
+            mouseControls: true,
+            touchControls: true,
+            gyroControls: false,
+            minHeight: 200.00,
+            minWidth: 200.00,
+            scale: 1.00,
+            scaleMobile: 1.00
+        });
+    </script>
     <script>
         // Inline script for My Projects page
         document.addEventListener('DOMContentLoaded', async () => {
@@ -118,10 +131,6 @@
                 });
             }
 
-            // Initialize Neural Grid Background
-            if (typeof NeuralGrid !== 'undefined') {
-                new NeuralGrid('projects-neural-canvas', 'projects-hero-section');
-            }
             const grid = document.getElementById('all-projects-grid');
             const searchInput = document.getElementById('project-search');
             let allProjects = [];

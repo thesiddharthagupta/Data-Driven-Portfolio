@@ -27,6 +27,13 @@ body {
     position: relative;
 }
 
+#bg-container {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+}
+
 body.menu-open {
     overflow: hidden;
     touch-action: none;
@@ -142,10 +149,7 @@ section {
     padding: 0 5%;
     overflow: hidden;
     isolation: isolate;
-    background:
-        linear-gradient(90deg, rgba(3, 7, 18, 0.88) 0%, rgba(3, 7, 18, 0.64) 42%, rgba(3, 7, 18, 0.12) 100%),
-        url('assets/neural-earth-hero.png') center center / cover no-repeat,
-        #050814;
+    background: transparent;
 }
 
 .hero::before {
@@ -1121,10 +1125,7 @@ section:nth-of-type(even) {
         text-align: center;
         justify-content: center;
         padding-top: 80px;
-        background:
-            linear-gradient(180deg, rgba(3, 7, 18, 0.90) 0%, rgba(3, 7, 18, 0.72) 48%, rgba(3, 7, 18, 0.50) 100%),
-            url('assets/neural-earth-hero.png') 62% center / cover no-repeat,
-            #050814;
+        background: transparent;
     }
     .hero-description { margin: 0 auto 2.5rem auto; }
     .hero-cta { justify-content: center; }
@@ -1714,14 +1715,14 @@ section:nth-of-type(even) {
 
 /* ── Neural Grid Canvas ──────────────────── */
 .neural-canvas {
-    position: absolute;
+    position: fixed;
     top: 0;
     left: 0;
-    width: 100%;
-    height: 100%;
-    z-index: 1;
+    width: 100vw;
+    height: 100vh;
+    z-index: 0;
     pointer-events: none;
-    opacity: 0.62;
+    opacity: 0.8;
     mix-blend-mode: screen;
 }
 
