@@ -30,3 +30,6 @@ npm-debug.log*
 test-supabase.js
 test-queries.js
 test-sync.js
+
+# Local migration backups
+server/.backup-*.json

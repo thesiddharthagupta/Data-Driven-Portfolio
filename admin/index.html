@@ -134,6 +134,39 @@
                     </div>
                     <button class="btn-admin btn-primary-admin" onclick="saveGeneral()">💾 Save General Settings</button>
                 </div>
+
+                <div class="form-card" style="margin-top: 1.5rem;">
+                    <h3 style="margin-bottom: 1rem; font-size: 1.1rem;">Public Settings (<code>settings</code> table)</h3>
+                    <div class="field-group">
+                        <label>Headline</label>
+                        <input type="text" id="settings-headline" placeholder="e.g. Siddharth Gupta builds software">
+                    </div>
+                    <div class="field-group">
+                        <label>Subheadline</label>
+                        <textarea id="settings-subheadline" rows="2" placeholder="Short value proposition for recruiters"></textarea>
+                    </div>
+                    <div class="field-group">
+                        <label>Availability Text</label>
+                        <input type="text" id="settings-availability" placeholder="e.g. Open for Summer 2027 SWE Internships">
+                    </div>
+                    <div class="field-group">
+                        <label>Resume URL <span class="label-hint">(https:// or http://)</span></label>
+                        <input type="url" id="settings-resume-url" placeholder="https://...">
+                    </div>
+                    <div class="field-group">
+                        <label>Location</label>
+                        <input type="text" id="settings-location" placeholder="Bengaluru, India">
+                    </div>
+                    <div class="field-group">
+                        <label>SEO Title</label>
+                        <input type="text" id="settings-seo-title" placeholder="Siddharth Gupta | Software Engineering Portfolio">
+                    </div>
+                    <div class="field-group">
+                        <label>SEO Description</label>
+                        <textarea id="settings-seo-description" rows="2" placeholder="Meta description for search engines"></textarea>
+                    </div>
+                    <button class="btn-admin btn-primary-admin" onclick="saveSiteSettings()">Save Public Settings</button>
+                </div>
             </section>
 
             <!-- ── Profile & Resume ── -->
@@ -153,7 +186,7 @@
                             <div class="photo-status" id="photo-status">Visible on site</div>
                             <label class="btn-admin btn-secondary-admin" style="cursor:pointer;">
                                 📸 Upload & Crop
-                                <input type="file" id="photo-upload" accept="image/*" style="display:none;" onchange="handlePhotoUpload(event)">
+                                <input type="file" id="photo-upload" accept="image/jpeg,image/png,image/webp" style="display:none;" onchange="handlePhotoUpload(event)">
                             </label>
                             <button class="btn-admin btn-secondary-admin" id="hide-photo-btn" style="width:auto;" onclick="hidePhoto()">Hide From Site</button>
                             <button class="btn-admin btn-primary-admin" id="restore-photo-btn" style="width:auto; display:none;" onclick="restorePhoto()">Show Photo Again</button>
@@ -428,13 +461,9 @@
                         <label>GitHub Username</label>
                         <input type="text" id="sync-username" value="thesiddharthagupta" placeholder="your-github-username">
                     </div>
-                    <div class="field-group">
-                        <label>Personal Access Token <span class="label-hint">(optional — for private repos &amp; higher rate limits)</span></label>
-                        <input type="password" id="sync-token" placeholder="ghp_xxxxxxxxxxxxxxxxxxxx">
-                    </div>
+                    <!-- TODO: GitHub sync will move server-side in Phase 3 (no PAT stored in browser) -->
                     <div style="display:flex; gap:10px; flex-wrap:wrap;">
-                        <button class="btn-admin btn-secondary-admin" style="width:auto;" onclick="saveGitHubCredentials()">💾 Save Credentials</button>
-                        <a href="https://github.com/settings/tokens/new?scopes=public_repo,read:user" target="_blank" class="btn-admin btn-secondary-admin" style="width:auto;">🔑 Create Token on GitHub</a>
+                        <button class="btn-admin btn-secondary-admin" style="width:auto;" onclick="saveGitHubCredentials()">Save Username</button>
                     </div>
                 </div>
             </section>
@@ -516,7 +545,7 @@
 
     <!-- Project Edit Modal -->
     <div id="project-edit-modal" class="modal">
-        <div class="modal-content" style="max-width: 600px;">
+        <div class="modal-content" style="max-width: 720px; max-height: 90vh; overflow-y: auto;">
             <div class="modal-header">
                 <h3>Edit Project Details</h3>
                 <span class="close" onclick="closeProjectModal()">&times;</span>
@@ -524,16 +553,97 @@
             <div style="padding: 1.5rem;">
                 <input type="hidden" id="edit-project-id">
                 <div class="field-group">
-                    <label>Project Title</label>
-                    <input type="text" id="edit-project-title">
+                    <label>Project Title *</label>
+                    <input type="text" id="edit-project-title" required>
+                </div>
+                <div class="field-group">
+                    <label>Slug <span class="label-hint">(lowercase letters, numbers, hyphens; e.g. my-project)</span></label>
+                    <input type="text" id="edit-project-slug" placeholder="auto-generated-from-title">
+                </div>
+                <div class="field-group">
+                    <label>Summary <span class="label-hint">(1-2 line card summary)</span></label>
+                    <textarea id="edit-project-summary" rows="2"></textarea>
                 </div>
                 <div class="field-group">
                     <label>Description</label>
-                    <textarea id="edit-project-desc" rows="4"></textarea>
+                    <textarea id="edit-project-desc" rows="3"></textarea>
                 </div>
                 <div class="field-group">
-                    <label>Live Link</label>
+                    <label>Overview</label>
+                    <textarea id="edit-project-overview" rows="3"></textarea>
+                </div>
+                <div class="field-group">
+                    <label>Problem</label>
+                    <textarea id="edit-project-problem" rows="2"></textarea>
+                </div>
+                <div class="field-group">
+                    <label>Solution</label>
+                    <textarea id="edit-project-solution" rows="2"></textarea>
+                </div>
+                <div class="field-group">
+                    <label>Architecture</label>
+                    <textarea id="edit-project-architecture" rows="2"></textarea>
+                </div>
+                <div class="field-group">
+                    <label>Tech Stack <span class="label-hint">(comma-separated)</span></label>
+                    <input type="text" id="edit-project-tech-stack" placeholder="C, Python, PostgreSQL">
+                </div>
+                <div class="field-group">
+                    <label>Primary Language</label>
+                    <input type="text" id="edit-project-language" placeholder="e.g. Python">
+                </div>
+                <div class="field-group">
+                    <label>Algorithms</label>
+                    <textarea id="edit-project-algorithms" rows="2"></textarea>
+                </div>
+                <div class="field-group">
+                    <label>Challenges</label>
+                    <textarea id="edit-project-challenges" rows="2"></textarea>
+                </div>
+                <div class="field-group">
+                    <label>Outcome</label>
+                    <textarea id="edit-project-outcome" rows="2"></textarea>
+                </div>
+                <div class="field-group">
+                    <label>Repo URL <span class="label-hint">(https:// or http://)</span></label>
+                    <input type="url" id="edit-project-repo-url" placeholder="https://github.com/...">
+                </div>
+                <div class="field-group">
+                    <label>Demo / Live URL <span class="label-hint">(https:// or http://)</span></label>
                     <input type="url" id="edit-project-link" placeholder="https://...">
+                </div>
+                <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem;">
+                    <div class="field-group">
+                        <label>Status</label>
+                        <select id="edit-project-status">
+                            <option value="completed">completed</option>
+                            <option value="in-progress">in-progress</option>
+                            <option value="prototype">prototype</option>
+                        </select>
+                    </div>
+                    <div class="field-group">
+                        <label>Sort Order</label>
+                        <input type="number" id="edit-project-sort-order" value="0">
+                    </div>
+                </div>
+                <div style="display: flex; gap: 1.5rem; margin-bottom: 1rem;">
+                    <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer;">
+                        <input type="checkbox" id="edit-project-featured"> Featured
+                    </label>
+                    <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer;">
+                        <input type="checkbox" id="edit-project-visible" checked> Visible
+                    </label>
+                </div>
+                <div class="field-group">
+                    <label>Screenshots <span class="label-hint">(Storage URLs, one per line, https:// or http://)</span></label>
+                    <div style="margin-bottom: 8px;">
+                        <label class="btn-admin btn-secondary-admin" style="cursor:pointer; font-size: 0.85rem; padding: 8px 12px; width: auto; display: inline-flex;">
+                            Upload Screenshot(s)
+                            <input type="file" id="project-screenshots-upload" accept="image/jpeg,image/png,image/webp" multiple style="display:none;" onchange="handleScreenshotsUpload(event)">
+                        </label>
+                        <span class="label-hint" style="margin-left: 8px;">JPEG/PNG/WebP, max 5 MB</span>
+                    </div>
+                    <textarea id="edit-project-screenshots" rows="3" placeholder="https://.../storage/v1/object/public/portfolio-assets/..."></textarea>
                 </div>
                 
                 <div class="field-group" style="margin-top: 1rem; border-top: 1px solid rgba(255,255,255,0.05); padding-top: 1rem;">
@@ -545,7 +655,7 @@
                         <div style="flex: 1;">
                             <label class="btn-admin btn-secondary-admin" style="cursor:pointer; font-size: 0.85rem; padding: 8px 12px; width: auto;">
                                 📤 Upload Thumbnail
-                                <input type="file" id="project-thumb-upload" accept="image/*" style="display:none;" onchange="handleThumbnailUpload(event)">
+                                <input type="file" id="project-thumb-upload" accept="image/jpeg,image/png,image/webp" style="display:none;" onchange="handleThumbnailUpload(event)">
                             </label>
                             <p style="font-size: 0.75rem; color: var(--text-muted); margin-top: 5px;">Recommended size: 600x400px</p>
                         </div>

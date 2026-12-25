@@ -8,6 +8,17 @@ function escapeHTML(str) {
         .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
+function safeHttpUrl(url) {
+    const raw = String(url || '').trim();
+    return /^https?:\/\//i.test(raw) ? raw : '#';
+}
+
+// TODO: After base64 thumbnail migration is verified, restrict safeImageUrl() to http(s) URLs only and remove the data: branch.
+function safeImageUrl(url) {
+    const raw = String(url || '').trim();
+    return (/^https?:\/\//i.test(raw) || /^data:image\/(png|jpeg|webp);base64,/i.test(raw)) ? raw : '';
+}
+
 const LANG_COLORS = {
     'Python': '#3572A5',
     'C': '#555555',
@@ -165,13 +176,42 @@ function animateNumber(el, target, suffix = '') {
 }
 
 
-async function renderPortfolio() {
-    const data = await getData();
+async function fetchPublicSettings() {
+    try {
+        const supabase = getSupabase();
+        const { data, error } = await supabase
+            .from('settings')
+            .select('*')
+            .eq('id', 1)
+            .maybeSingle();
+        if (error) return null;
+        return data;
+    } catch (_) {
+        return null;
+    }
+}
 
-    // ── General ──────────────────────────────
-    document.title = data.general.pageTitle || 'Siddharth Gupta | Portfolio';
+function pickNonEmpty(preferred, fallback) {
+    if (typeof preferred === 'string') {
+        const trimmed = preferred.trim();
+        return trimmed !== '' ? trimmed : fallback;
+    }
+    return preferred ?? fallback;
+}
+
+async function renderPortfolio() {
+    const [data, siteSettings] = await Promise.all([getData(), fetchPublicSettings()]);
+
+    // ── General & Settings (per-field non-empty override, portfolio_data fallback) ──
+    const s = siteSettings || {};
+    document.title = pickNonEmpty(s.seo_title, data.general.pageTitle || 'Siddharth Gupta | Portfolio');
+    const metaDescVal = pickNonEmpty(s.seo_description, '');
+    if (metaDescVal) {
+        const metaDesc = document.querySelector('meta[name="description"]');
+        if (metaDesc) metaDesc.setAttribute('content', metaDescVal);
+    }
     const tagline = document.getElementById('hero-tagline');
-    if (tagline) tagline.textContent = data.general.tagline || '';
+    if (tagline) tagline.textContent = pickNonEmpty(s.subheadline, data.general.tagline || '');
     const heroName = document.getElementById('hero-name');
     if (heroName) heroName.textContent = data.general.name || 'Siddharth Gupta';
 
@@ -179,10 +219,14 @@ async function renderPortfolio() {
     const footerText = document.getElementById('footer-text-display');
     if (footerText) footerText.textContent = data.footer.copyrightText || `© ${new Date().getFullYear()} Siddharth Gupta`;
 
+    const sortVisible = (arr) => (arr || [])
+        .filter(item => item && item.visible !== false)
+        .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
+
     // ── Education ────────────────────────────
     const eduList = document.getElementById('education-list');
     if (eduList) {
-        eduList.innerHTML = (data.education || []).map(edu => `
+        eduList.innerHTML = sortVisible(data.education).map(edu => `
             <div class="timeline-item">
                 <div class="timeline-dot"></div>
                 <div class="timeline-content">
@@ -198,7 +242,7 @@ async function renderPortfolio() {
     // ── Experience ───────────────────────────
     const expList = document.getElementById('experience-list');
     if (expList) {
-        expList.innerHTML = (data.experience || []).map(exp => `
+        expList.innerHTML = sortVisible(data.experience).map(exp => `
             <div class="timeline-item">
                 <div class="timeline-dot"></div>
                 <div class="timeline-content">
@@ -214,19 +258,19 @@ async function renderPortfolio() {
     // ── Certifications ────────────────────────
     const certificationsList = document.getElementById('certifications-list');
     if (certificationsList) {
-        certificationsList.innerHTML = (data.certifications || []).map(cert => `
+        certificationsList.innerHTML = sortVisible(data.certifications).map(cert => `
             <div class="timeline-item">
                 <div class="timeline-dot"></div>
                 <div class="timeline-content">
                     <span class="duration">${escapeHTML(cert.date)}</span>
-                    ${cert.image ? `
+                    ${safeImageUrl(cert.image) ? `
                         <div class="achievement-image-wrap">
-                            <img src="${cert.image}" alt="${escapeHTML(cert.title)}" class="achievement-image">
+                            <img src="${escapeHTML(safeImageUrl(cert.image))}" alt="${escapeHTML(cert.title)}" class="achievement-image">
                         </div>
                     ` : ''}
                     <h3>${escapeHTML(cert.title)}</h3>
                     <span class="company">${escapeHTML(cert.issuer)}</span>
-                    ${cert.link && cert.link !== '#' ? `<a href="${escapeHTML(cert.link)}" target="_blank" class="cert-link">View Certificate 🔗</a>` : ''}
+                    ${safeHttpUrl(cert.link) !== '#' ? `<a href="${escapeHTML(safeHttpUrl(cert.link))}" target="_blank" rel="noopener noreferrer" class="cert-link">View Certificate ↗</a>` : ''}
                 </div>
             </div>
         `).join('');
@@ -288,8 +332,9 @@ async function renderPortfolio() {
     }
 
     const emojiEl = document.getElementById('photo-emoji');
-    if (emojiEl && profile.fallbackEmoji) emojiEl.textContent = profile.fallbackEmoji;
-    if (earthLocationEmoji && profile.fallbackEmoji) earthLocationEmoji.textContent = profile.fallbackEmoji;
+    const cleanMonogram = (profile.fallbackEmoji && !/[\u{1F300}-\u{1FAFF}]/u.test(profile.fallbackEmoji)) ? profile.fallbackEmoji : 'SG';
+    if (emojiEl) emojiEl.textContent = cleanMonogram;
+    if (earthLocationEmoji) earthLocationEmoji.textContent = cleanMonogram;
 
     if (profile.photo && earthLocationPhoto && earthLocationEmoji) {
         earthLocationPhoto.src = profile.photo;
@@ -312,13 +357,18 @@ async function renderPortfolio() {
     // ── Resume Button ─────────────────────────
     const resumeBtn = document.getElementById('resume-btn');
     if (resumeBtn) {
-        // Only show and enable if an actual file has been uploaded
-        if (profile.resumeFile) {
+        const settingsResume = safeHttpUrl(pickNonEmpty(s.resume_url, ''));
+        if (settingsResume && settingsResume !== '#') {
+            resumeBtn.href = settingsResume;
+            resumeBtn.setAttribute('target', '_blank');
+            resumeBtn.setAttribute('rel', 'noopener noreferrer');
+            resumeBtn.removeAttribute('download');
+            resumeBtn.style.display = 'inline-flex';
+        } else if (profile.resumeFile) {
             resumeBtn.href = profile.resumeFile;
             resumeBtn.download = profile.resumeName || 'resume.pdf';
             resumeBtn.style.display = 'inline-flex';
         } else {
-            // Hide if no uploaded file is available
             resumeBtn.style.display = 'none';
             resumeBtn.href = 'javascript:void(0)';
             resumeBtn.removeAttribute('download');
@@ -332,21 +382,21 @@ async function renderPortfolio() {
     if (bio1) bio1.textContent = about.bio1 || '';
     if (bio2) bio2.textContent = about.bio2 || '';
     const loc = document.getElementById('about-location');
-    if (loc) loc.textContent = about.location || 'Bangalore, India';
+    if (loc) loc.textContent = pickNonEmpty(s.location, about.location || 'Bangalore, India');
     const edu = document.getElementById('about-edu-summary');
     if (edu) edu.textContent = about.education || '';
     const avail = document.getElementById('about-availability');
-    if (avail) avail.textContent = about.availability || '';
+    if (avail) avail.textContent = pickNonEmpty(s.availability_text, about.availability || '');
     const emailMeta = document.getElementById('about-email-meta');
     if (emailMeta) emailMeta.textContent = about.email || '';
 
     // ── Skills ────────────────────────────────
     const skillsGrid = document.getElementById('skills-grid');
     if (skillsGrid) {
-        skillsGrid.innerHTML = (data.about.skills || []).map(skill => `
+        skillsGrid.innerHTML = sortVisible(data.about.skills).map(skill => `
             <div class="skill-card">
                 <div class="skill-icon">${getSkillIcon(skill.title)}</div>
-                <h3>${escapeHTML(skill.title)}</h3>
+                <h3>${escapeHTML(skill.title)}${skill.learning ? ' <span class="tag">Learning</span>' : ''}</h3>
                 <p>${escapeHTML(skill.description)}</p>
             </div>
         `).join('');
@@ -362,9 +412,10 @@ async function renderPortfolio() {
             const supabase = getSupabase();
             const { data: dbProjects, error } = await supabase
                 .from('projects')
-                .select('*')
-                .neq('display_order', -1)
-                .order('is_featured', { ascending: false })
+                .select('id, title, slug, summary, description, tech_stack, language, repo_url, github_url, demo_url, link, homepage_url, status, featured, is_featured, visible, sort_order, display_order, gradient, thumbnail_url, screenshots, updated_at')
+                .eq('visible', true)
+                .order('featured', { ascending: false })
+                .order('sort_order', { ascending: true })
                 .order('updated_at', { ascending: false });
             if (error) throw error;
             projects = dbProjects && dbProjects.length > 0 ? dbProjects : (data.projects || []);
@@ -383,23 +434,23 @@ async function renderPortfolio() {
             if (seeMoreContainer) seeMoreContainer.style.display = 'none';
         } else {
             const renderSet = (items) => {
-                return items.map(project => {
+                return items.map((project, index) => {
                     const techStack = project.tech_stack || [];
                     const mainLang = project.language || (techStack.length > 0 ? techStack[0] : '');
                     const langColor = LANG_COLORS[mainLang] || LANG_COLORS['default'];
-                    const langBadge = mainLang ? `<span class="lang-badge" style="background:${langColor}22; color:${langColor}; border:1px solid ${langColor}44;">● ${escapeHTML(mainLang)}</span>` : '';
-                    const githubLink = project.github_url || '#';
-                    const liveLink = project.link || project.github_url || '#';
-                    const isLive = !!project.link;
+                    const langBadge = mainLang ? `<span class="lang-badge"><span class="lang-dot" style="background:${langColor}"></span>${escapeHTML(mainLang)}</span>` : '';
+                    const githubLink = safeHttpUrl(project.repo_url || project.github_url);
+                    const liveLink = safeHttpUrl(project.demo_url || project.link || project.github_url);
+                    const isLive = safeHttpUrl(project.demo_url || project.link) !== '#';
                     const cardId = `idx-card-${project.id || project.title.replace(/\W/g, '-')}`;
-                    const thumbnail = project.thumbnail || null;
+                    const thumbnail = safeImageUrl(project.thumbnail_url || project.thumbnail);
 
                     return `
-                        <div class="project-card" id="${cardId}" onclick="window.open('${escapeHTML(liveLink)}', '_blank')" style="cursor: pointer;">
+                        <article class="project-card stagger-item" style="transition-delay: ${index * 90}ms; cursor: pointer;" id="${cardId}" onclick="window.open('${escapeHTML(liveLink)}', '_blank')">
                             <div class="project-img-placeholder ${escapeHTML(project.gradient || 'gradient-1')}" id="thumb-${cardId}">
-                                ${thumbnail ? `<img src="${thumbnail}" alt="${escapeHTML(project.title)}" style="width:100%;height:100%;object-fit:cover;display:block;">` : `<div class="thumb-skeleton"></div>`}
+                                ${thumbnail ? `<img src="${thumbnail}" alt="${escapeHTML(project.title)}" loading="lazy">` : `<div class="thumb-skeleton"></div>`}
                                 <div class="project-overlay">
-                                    <a href="${escapeHTML(githubLink)}" class="project-overlay-btn" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">View Code →</a>
+                                    <a href="${escapeHTML(githubLink)}" class="project-overlay-btn" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">View Code ↗</a>
                                 </div>
                             </div>
                             <div class="project-info">
@@ -411,14 +462,14 @@ async function renderPortfolio() {
                                 <div class="project-tags">
                                     ${techStack.slice(0, 3).map(tag => `<span class="tag">${escapeHTML(tag)}</span>`).join('')}
                                 </div>
-                                <div style="display: flex; gap: 10px; align-items: center; margin-top: auto;">
-                                    <a href="${escapeHTML(liveLink)}" class="view-link" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">${isLive ? 'Live Demo →' : 'View Project →'}</a>
+                                <div class="project-actions">
+                                    <a href="${escapeHTML(liveLink)}" class="view-link" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">${isLive ? 'Live Demo ↗' : 'View Project ↗'}</a>
                                     <button class="btn-cover-letter" onclick="event.stopPropagation(); openCoverLetter('${escapeHTML(project.title)}', '${escapeHTML(project.description)}', '${escapeHTML(techStack.join(', '))}', '${escapeHTML(mainLang)}')">
-                                        📄 Cover Letter
+                                        Cover Letter
                                     </button>
                                 </div>
                             </div>
-                        </div>
+                        </article>
                     `;
                 }).join('');
             };
@@ -426,18 +477,19 @@ async function renderPortfolio() {
             const initialCount = 3;
             projectGrid.innerHTML = renderSet(projects.slice(0, initialCount));
 
-            // Async thumbnail resolution for visible cards (non-blocking)
+            // Async thumbnail resolution for visible cards (non-blocking, no DB base64 write)
             if (typeof resolveThumbnail === 'function') {
                 projects.slice(0, initialCount).forEach(project => {
-                    if (!project.thumbnail) {
+                    if (!safeImageUrl(project.thumbnail_url || project.thumbnail)) {
                         const cardId = `idx-card-${project.id || project.title.replace(/\W/g, '-')}`;
                         const thumbWrap = document.getElementById(`thumb-${cardId}`);
                         if (!thumbWrap) return;
-                        resolveThumbnail(project, true).then(({ thumbnail_url, alt_text }) => {
+                        resolveThumbnail(project, false).then(({ thumbnail_url, alt_text }) => {
                             const skeleton = thumbWrap.querySelector('.thumb-skeleton');
-                            if (skeleton) {
+                            const safeResolved = safeImageUrl(thumbnail_url);
+                            if (skeleton && safeResolved) {
                                 const img = document.createElement('img');
-                                img.src = thumbnail_url;
+                                img.src = safeResolved;
                                 img.alt = alt_text;
                                 img.style.cssText = 'width:100%;height:100%;object-fit:cover;display:block;';
                                 thumbWrap.replaceChild(img, skeleton);
@@ -510,7 +562,7 @@ CSE Student & Technical Specialist`;
 function copyCoverLetter() {
     const text = document.getElementById('cover-letter-content').textContent;
     navigator.clipboard.writeText(text).then(() => {
-        alert('Cover letter copied to clipboard! 📋');
+        alert('Cover letter copied to clipboard.');
     });
 }
 
@@ -530,13 +582,14 @@ function downloadCoverLetter() {
 
 function getSkillIcon(title) {
     const t = (title || '').toLowerCase();
-    if (t.includes('language')) return '💻';
-    if (t.includes('tool') || t.includes('tech')) return '🛠️';
-    if (t.includes('cs') || t.includes('algorithm') || t.includes('data')) return '🧠';
-    if (t.includes('professional') || t.includes('support')) return '🤝';
-    if (t.includes('web')) return '🌐';
-    if (t.includes('ai') || t.includes('ml')) return '🤖';
-    return '⭐';
+    const attrs = 'viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"';
+    if (t.includes('language')) return `<svg ${attrs}><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>`;
+    if (t.includes('tool') || t.includes('tech')) return `<svg ${attrs}><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path></svg>`;
+    if (t.includes('cs') || t.includes('algorithm') || t.includes('data')) return `<svg ${attrs}><rect x="4" y="4" width="16" height="16" rx="2"></rect><rect x="9" y="9" width="6" height="6"></rect><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"></path></svg>`;
+    if (t.includes('professional') || t.includes('support')) return `<svg ${attrs}><rect x="2" y="7" width="20" height="14" rx="2"></rect><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path></svg>`;
+    if (t.includes('web')) return `<svg ${attrs}><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>`;
+    if (t.includes('ai') || t.includes('ml')) return `<svg ${attrs}><circle cx="12" cy="12" r="3"></circle><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"></path></svg>`;
+    return `<svg ${attrs}><circle cx="12" cy="12" r="9"></circle><polyline points="12 7 12 12 15 15"></polyline></svg>`;
 }
 
 // ── Typing Animation ──────────────────────────
@@ -691,7 +744,7 @@ function initContactForm() {
 
             if (error) {
                 console.error('Supabase contact error:', error);
-                showFormMsg('❌ Failed to send message. Please try again.', 'error');
+                showFormMsg('Failed to send message. Please try again.', 'error');
             } else {
                 // Send email using EmailJS only if DB insert succeeds and SDK is loaded
                 if (typeof emailjs !== 'undefined') {
@@ -710,13 +763,13 @@ function initContactForm() {
                     console.warn('EmailJS SDK not loaded, skipping email notification.');
                 }
 
-                showFormMsg(`✅ Message sent! I'll get back to you soon, ${escapeHTML(name)}.`, 'success');
+                showFormMsg(`Message sent. I will get back to you soon, ${escapeHTML(name)}.`, 'success');
                 form.reset();
             }
         } catch (err) {
             console.error('Contact form submission error:', err);
             setLoading(false);
-            showFormMsg('❌ Network error. Please email me directly.', 'error');
+            showFormMsg('Network error. Please email me directly.', 'error');
         }
     });
 
@@ -745,18 +798,98 @@ function initSmoothScroll() {
     });
 }
 
+// ── Theme Toggle & Search Shortcut ────────────
+function initThemeToggle() {
+    const toggle = document.getElementById('theme-toggle');
+    if (!toggle) return;
+    toggle.addEventListener('click', () => {
+        const current = document.documentElement.getAttribute('data-theme') || 'dark';
+        const next = current === 'dark' ? 'light' : 'dark';
+        document.documentElement.setAttribute('data-theme', next);
+        try { localStorage.setItem('portfolio_theme', next); } catch (_) {}
+    });
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key === '/' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) {
+            const searchPill = document.querySelector('.nav-search-pill');
+            if (searchPill) {
+                e.preventDefault();
+                window.location.href = searchPill.getAttribute('href');
+            }
+        }
+    });
+}
+
+// ── Hero Entrance & Subtle Background Parallax ─
+function initHeroMotion() {
+    const hero = document.querySelector('.hero');
+    const bgImg = document.getElementById('hero-bg-img');
+    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (hero) {
+        if (prefersReducedMotion) {
+            hero.classList.add('is-ready');
+        } else {
+            requestAnimationFrame(() => {
+                requestAnimationFrame(() => hero.classList.add('is-ready'));
+            });
+        }
+    }
+
+    if (bgImg && hero && !prefersReducedMotion) {
+        let ticking = false;
+        const updateParallax = () => {
+            const scrollY = window.scrollY;
+            const heroHeight = hero.offsetHeight;
+            if (scrollY <= heroHeight) {
+                const offset = scrollY * 0.22;
+                bgImg.style.transform = `translate3d(0, ${offset}px, 0) scale(1.04)`;
+            }
+            ticking = false;
+        };
+
+        window.addEventListener('scroll', () => {
+            if (!ticking) {
+                ticking = true;
+                requestAnimationFrame(updateParallax);
+            }
+        }, { passive: true });
+    }
+}
+
+// ── Progressive Scroll Reveals ────────────────
+function initScrollReveals() {
+    const targets = document.querySelectorAll('.reveal-on-scroll, .stagger-item');
+    if (!targets.length) return;
+
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || !('IntersectionObserver' in window)) {
+        targets.forEach(el => el.classList.add('is-visible'));
+        return;
+    }
+
+    const observer = new IntersectionObserver((entries, obs) => {
+        entries.forEach(entry => {
+            if (entry.isIntersecting) {
+                entry.target.classList.add('is-visible');
+                obs.unobserve(entry.target);
+            }
+        });
+    }, { threshold: 0.12, rootMargin: '0px 0px -40px 0px' });
+
+    targets.forEach(el => observer.observe(el));
+}
+
 // ── Init ──────────────────────────────────────
 document.addEventListener('DOMContentLoaded', async () => {
+    initThemeToggle();
+    initHeroMotion();
     await renderPortfolio();
+    initScrollReveals();
+    initCounterAnimation();
     initScrollBehaviors();
     initHamburger();
     initContactForm();
     initSmoothScroll();
-
-    // Initialize Neural Grid Background
-    if (typeof NeuralGrid !== 'undefined') {
-        new NeuralGrid('neural-canvas', { showGlobe: true });
-    }
 
     // Fetch live GitHub stats (non-blocking)
     const ghUser = ((await getData()).stats || {}).githubUser || 'thesiddharthagupta';

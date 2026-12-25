@@ -1,75 +1,91 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>My Projects | Siddharth Gupta</title>
+    <title>All Projects | Siddharth Gupta</title>
     <meta name="description" content="Explore all my technical projects, repositories, and digital builds.">
     
-    <!-- Favicon -->
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>👨‍💻</text></svg>">
+    <!-- Favicon (Monogram SVG, no emoji) -->
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 rx=%2220%22 fill=%22%2308080a%22/><text x=%2250%25%22 y=%2254%25%22 dominant-baseline=%22central%22 text-anchor=%22middle%22 font-family=%22sans-serif%22 font-weight=%22700%22 font-size=%2246%22 fill=%22%23f5f5f7%22>SG</text></svg>">
     
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&family=Inter:wght@400;500;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css">
+
+    <script>
+        (function () {
+            try {
+                const saved = localStorage.getItem('portfolio_theme');
+                if (saved === 'light' || saved === 'dark') {
+                    document.documentElement.setAttribute('data-theme', saved);
+                }
+            } catch (_) {}
+        })();
+    </script>
     
     <!-- Supabase SDK -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="config.js"></script>
     <script src="supabase-init.js"></script>
-    <!-- Thumbnail auto-generation service -->
     <script src="thumbnail-service.js"></script>
-    <style>
-        /* Dark overlay on thumbnail images for consistent dark-theme look */
-        .project-img-placeholder { position: relative; overflow: hidden; }
-        .project-img-placeholder img { width: 100%; height: 100%; object-fit: cover; display: block; }
-        .project-img-placeholder::after {
-            content: '';
-            position: absolute; inset: 0;
-            background: linear-gradient(180deg, rgba(0,0,0,0.15) 0%, rgba(0,0,0,0.45) 100%);
-            pointer-events: none;
-        }
-        .thumb-skeleton {
-            width: 100%; height: 100%;
-            background: linear-gradient(90deg, #1a1a3e 25%, #23234a 50%, #1a1a3e 75%);
-            background-size: 200% 100%;
-            animation: shimmer 1.4s infinite;
-        }
-        @keyframes shimmer { 0%{background-position:200% 0} 100%{background-position:-200% 0} }
-    </style>
 </head>
 <body class="projects-page">
-    <div id="bg-container" aria-hidden="true"></div>
-
-    <!-- Navigation -->
-    <nav class="navbar scrolled"> <!-- Always scrolled on subpages -->
+    <a href="#main-content" class="skip-link">Skip to content</a>
+    <!-- Minimal Editorial Navigation -->
+    <nav class="navbar scrolled" id="navbar">
         <div class="nav-container">
-            <a href="index.html" class="logo">Siddharth<span>.</span></a>
-            <button class="hamburger" id="hamburger" aria-label="Open menu" aria-controls="nav-links" aria-expanded="false">
-                <span></span><span></span><span></span>
-            </button>
+            <a href="index.html" class="logo" aria-label="Siddharth Gupta Home">
+                Siddharth<span class="logo-dot" aria-hidden="true"></span>
+            </a>
+
             <ul class="nav-links" id="nav-links">
-                <li><a href="index.html#home" class="nav-link">Home</a></li>
-                <li><a href="index.html#projects" class="nav-link active">Projects</a></li>
+                <li><a href="index.html#projects" class="nav-link active">Work</a></li>
+                <li><a href="index.html#about" class="nav-link">About</a></li>
                 <li><a href="index.html#contact" class="nav-link">Contact</a></li>
             </ul>
+
+            <div class="nav-controls">
+                <button type="button" class="theme-toggle" id="theme-toggle" aria-label="Toggle color theme" title="Toggle theme">
+                    <svg class="icon-sun" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="4"></circle>
+                        <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+                    </svg>
+                    <svg class="icon-moon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+                    </svg>
+                </button>
+
+                <button class="hamburger" id="hamburger" aria-label="Open menu" aria-controls="nav-links" aria-expanded="false">
+                    <span></span><span></span><span></span>
+                </button>
+            </div>
         </div>
     </nav>
 
-    <section class="projects-hero" id="projects-hero-section">
+    <main id="main-content">
+    <section class="projects-hero section-editorial" id="projects-hero-section">
         <div class="container">
-            <h1 class="section-title">All <span>Projects</span></h1>
-            <p class="section-subtitle">A comprehensive archive of my technical journey, from open-source contributions to personal experiments.</p>
+            <div class="section-header-editorial">
+                <div class="section-kicker">Archive / All Repositories</div>
+                <div class="section-heading-row">
+                    <h1 class="section-title">All <span>Projects</span></h1>
+                    <p class="section-subtitle">A comprehensive archive of my technical journey, open-source builds, and engineering experiments.</p>
+                </div>
+            </div>
             
             <div class="project-filters-row">
                 <div class="search-wrap">
-                    <input type="text" id="project-search" placeholder="Search projects by name or technology...">
+                    <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="11" cy="11" r="8"></circle>
+                        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                    </svg>
+                    <input type="text" id="project-search" placeholder="Search projects by name, description, or stack...">
                 </div>
             </div>
 
             <div class="project-grid" id="all-projects-grid">
-                <!-- Loaded via JS -->
                 <div class="loading-spinner-wrap">
                     <div class="spinner"></div>
                     <p>Loading projects...</p>
@@ -77,30 +93,33 @@
             </div>
         </div>
     </section>
+    </main>
 
-    <footer>
-        <p id="footer-text-display"></p>
-        <p class="footer-built">Built with ❤️ using HTML, CSS & JS</p>
+    <footer class="site-footer">
+        <div class="container footer-inner">
+            <div class="footer-left">
+                <p id="footer-text-display"></p>
+            </div>
+            <div class="footer-right">
+                <a href="index.html" class="footer-back-link">← Back to Portfolio</a>
+            </div>
+        </div>
     </footer>
 
     <script src="data.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r134/three.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/vanta@latest/dist/vanta.net.min.js"></script>
     <script>
-        VANTA.NET({
-            el: "#bg-container",
-            mouseControls: true,
-            touchControls: true,
-            gyroControls: false,
-            minHeight: 200.00,
-            minWidth: 200.00,
-            scale: 1.00,
-            scaleMobile: 1.00
-        });
-    </script>
-    <script>
-        // Inline script for My Projects page
         document.addEventListener('DOMContentLoaded', async () => {
+            // Theme toggle
+            const themeToggle = document.getElementById('theme-toggle');
+            if (themeToggle) {
+                themeToggle.addEventListener('click', () => {
+                    const current = document.documentElement.getAttribute('data-theme') || 'dark';
+                    const next = current === 'dark' ? 'light' : 'dark';
+                    document.documentElement.setAttribute('data-theme', next);
+                    try { localStorage.setItem('portfolio_theme', next); } catch (_) {}
+                });
+            }
+
             const hamburger = document.getElementById('hamburger');
             const navLinks = document.getElementById('nav-links');
             if (hamburger && navLinks) {
@@ -135,23 +154,53 @@
             const searchInput = document.getElementById('project-search');
             let allProjects = [];
 
+            if (searchInput) {
+                document.addEventListener('keydown', (e) => {
+                    if (e.key === '/' && document.activeElement !== searchInput) {
+                        e.preventDefault();
+                        searchInput.focus();
+                    }
+                });
+            }
+
             async function loadAllProjects() {
                 try {
                     const supabase = getSupabase();
                     const { data: projects, error } = await supabase
                         .from('projects')
-                        .select('*')
-                        .neq('display_order', -1)
-                        .order('is_featured', { ascending: false })
+                        .select('id, title, slug, summary, description, tech_stack, language, repo_url, github_url, demo_url, link, homepage_url, status, featured, is_featured, visible, sort_order, display_order, gradient, thumbnail_url, screenshots, updated_at')
+                        .eq('visible', true)
+                        .order('featured', { ascending: false })
+                        .order('sort_order', { ascending: true })
                         .order('updated_at', { ascending: false });
 
                     if (error) throw error;
-                    allProjects = projects || [];
+                    allProjects = (projects && projects.length > 0) ? projects : (DEFAULT_DATA.projects || []);
                     renderProjects(allProjects);
                 } catch (e) {
                     console.error('Error loading projects:', e);
-                    grid.innerHTML = '<p class="error">Failed to load projects. Please try again later.</p>';
+                    allProjects = typeof DEFAULT_DATA !== 'undefined' ? (DEFAULT_DATA.projects || []) : [];
+                    renderProjects(allProjects);
                 }
+            }
+
+            function escapeHTML(str) {
+                return String(str || '')
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;')
+                    .replace(/'/g, '&#39;');
+            }
+
+            function safeHttpUrl(url) {
+                const raw = String(url || '').trim();
+                return /^https?:\/\//i.test(raw) ? raw : '#';
+            }
+
+            function safeImageUrl(url) {
+                const raw = String(url || '').trim();
+                return (/^https?:\/\//i.test(raw) || /^data:image\/(png|jpeg|webp);base64,/i.test(raw)) ? raw : '';
             }
 
             function renderProjects(items) {
@@ -161,82 +210,96 @@
                 }
 
                 grid.innerHTML = items.map(project => {
-                    const techStack = project.tech_stack || [];
+                    const techStack = Array.isArray(project.tech_stack) ? project.tech_stack : [];
                     const mainLang = project.language || (techStack.length > 0 ? techStack[0] : '');
                     const langColor = {
                         'Python': '#3572A5', 'C': '#555555', 'C#': '#178600', 'C++': '#f34b7d',
                         'Java': '#b07219', 'JavaScript': '#f1e05a', 'CSS': '#563d7c',
                         'HTML': '#e34c26', 'Markdown': '#083fa1'
-                    }[mainLang] || '#6366f1';
+                    }[mainLang] || '#ff5a1f';
 
-                    const langBadge = mainLang ? `<span class="lang-badge" style="background:${langColor}22; color:${langColor}; border:1px solid ${langColor}44;">● ${mainLang}</span>` : '';
-                    const githubLink = project.github_url || '#';
-                    const liveLink = project.link || project.github_url || '#';
-                    const isLive = !!project.link;
-                    // Use existing DB thumbnail if present; async resolve will update it
-                    const thumbnail = project.thumbnail || null;
-                    const cardId = `proj-card-${project.id || project.title.replace(/\W/g, '-')}`;
+                    const langBadge = mainLang
+                        ? `<span class="lang-badge"><span class="lang-dot" style="background:${langColor}"></span>${escapeHTML(mainLang)}</span>`
+                        : '';
+                    const githubLink = safeHttpUrl(project.repo_url || project.github_url);
+                    const liveLink = safeHttpUrl(project.demo_url || project.link || project.github_url);
+                    const isLive = safeHttpUrl(project.demo_url || project.link) !== '#';
+                    const safeThumb = safeImageUrl(project.thumbnail_url || project.thumbnail);
+                    const cardId = `proj-card-${escapeHTML(String(project.id || project.title || '').replace(/\W/g, '-'))}`;
 
                     return `
-                        <div class="project-card" id="${cardId}" onclick="window.open('${liveLink}', '_blank')" style="cursor: pointer;">
-                            <div class="project-img-placeholder ${project.gradient || 'gradient-1'}" id="thumb-${cardId}">
-                                ${thumbnail
-                                    ? `<img src="${thumbnail}" alt="${project.title}">`
+                        <article class="project-card" id="${cardId}" data-href="${escapeHTML(liveLink)}" style="cursor: pointer;">
+                            <div class="project-img-placeholder ${escapeHTML(project.gradient || 'gradient-1')}" id="thumb-${cardId}">
+                                ${safeThumb
+                                    ? `<img src="${escapeHTML(safeThumb)}" alt="${escapeHTML(project.title)}" loading="lazy">`
                                     : `<div class="thumb-skeleton"></div>`}
                                 <div class="project-overlay">
-                                    <a href="${githubLink}" class="project-overlay-btn" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">View Code →</a>
+                                    <a href="${escapeHTML(githubLink)}" class="project-overlay-btn" target="_blank" rel="noopener noreferrer">View Code ↗</a>
                                 </div>
                             </div>
                             <div class="project-info">
                                 <div class="project-header-row">
-                                    <h3>${project.title}</h3>
+                                    <h3>${escapeHTML(project.title)}</h3>
                                     ${langBadge}
                                 </div>
-                                <p>${project.description}</p>
+                                <p>${escapeHTML(project.description)}</p>
                                 <div class="project-tags">
-                                    ${techStack.slice(0, 3).map(tag => `<span class="tag">${tag}</span>`).join('')}
+                                    ${techStack.slice(0, 3).map(tag => `<span class="tag">${escapeHTML(tag)}</span>`).join('')}
                                 </div>
-                                <div style="display: flex; gap: 10px; align-items: center; margin-top: auto;">
-                                    <a href="${liveLink}" class="view-link" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">${isLive ? 'Live Demo →' : 'View Project →'}</a>
+                                <div class="project-actions">
+                                    <a href="${escapeHTML(liveLink)}" class="view-link" target="_blank" rel="noopener noreferrer">${isLive ? 'Live Demo ↗' : 'View Project ↗'}</a>
                                 </div>
                             </div>
-                        </div>
+                        </article>
                     `;
                 }).join('');
 
-                // Asynchronously resolve thumbnails for cards missing them
-                items.forEach(project => {
-                    if (!project.thumbnail) {
-                        const cardId = `proj-card-${project.id || project.title.replace(/\W/g, '-')}`;
-                        const thumbWrap = document.getElementById(`thumb-${cardId}`);
-                        if (!thumbWrap) return;
-                        resolveThumbnail(project, true).then(({ thumbnail_url, alt_text }) => {
-                            // Replace skeleton with resolved image
-                            const skeleton = thumbWrap.querySelector('.thumb-skeleton');
-                            if (skeleton) {
-                                const img = document.createElement('img');
-                                img.src = thumbnail_url;
-                                img.alt = alt_text;
-                                img.style.cssText = 'width:100%;height:100%;object-fit:cover;display:block;';
-                                thumbWrap.replaceChild(img, skeleton);
-                            }
-                        }).catch(err => console.warn('[Thumbnail] Failed for', project.title, err));
-                    }
+                grid.querySelectorAll('.project-card[data-href]').forEach(card => {
+                    card.addEventListener('click', (e) => {
+                        if (e.target.closest('a')) return;
+                        const targetUrl = card.getAttribute('data-href');
+                        if (targetUrl && targetUrl !== '#') {
+                            window.open(targetUrl, '_blank', 'noopener,noreferrer');
+                        }
+                    });
+                });
+
+                if (typeof resolveThumbnail === 'function') {
+                    items.forEach(project => {
+                        if (!safeImageUrl(project.thumbnail_url || project.thumbnail)) {
+                            const cardId = `proj-card-${String(project.id || project.title || '').replace(/\W/g, '-')}`;
+                            const thumbWrap = document.getElementById(`thumb-${cardId}`);
+                            if (!thumbWrap) return;
+                            resolveThumbnail(project, false).then(({ thumbnail_url, alt_text }) => {
+                                const skeleton = thumbWrap.querySelector('.thumb-skeleton');
+                                const safeResolved = safeImageUrl(thumbnail_url);
+                                if (skeleton && safeResolved) {
+                                    const img = document.createElement('img');
+                                    img.src = safeResolved;
+                                    img.alt = alt_text;
+                                    img.loading = 'lazy';
+                                    img.style.cssText = 'width:100%;height:100%;object-fit:cover;display:block;';
+                                    thumbWrap.replaceChild(img, skeleton);
+                                }
+                            }).catch(err => console.warn('[Thumbnail] Failed for', project.title, err));
+                        }
+                    });
+                }
+            }
+
+            if (searchInput) {
+                searchInput.addEventListener('input', (e) => {
+                    const term = e.target.value.toLowerCase();
+                    const filtered = allProjects.filter(p => 
+                        p.title.toLowerCase().includes(term) || 
+                        (p.description && p.description.toLowerCase().includes(term)) ||
+                        (p.language && p.language.toLowerCase().includes(term)) ||
+                        (p.tech_stack && p.tech_stack.some(t => t.toLowerCase().includes(term)))
+                    );
+                    renderProjects(filtered);
                 });
             }
 
-            // Search logic
-            searchInput.addEventListener('input', (e) => {
-                const term = e.target.value.toLowerCase();
-                const filtered = allProjects.filter(p => 
-                    p.title.toLowerCase().includes(term) || 
-                    (p.description && p.description.toLowerCase().includes(term)) ||
-                    (p.tech_stack && p.tech_stack.some(t => t.toLowerCase().includes(term)))
-                );
-                renderProjects(filtered);
-            });
-
-            // Set footer text
             const data = await getData();
             if (data && data.footer) {
                 document.getElementById('footer-text-display').textContent = data.footer.copyrightText || '';

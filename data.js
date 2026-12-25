@@ -151,9 +151,7 @@ async function getData() {
       // Merge with defaults to ensure new fields are present
       return deepMerge(JSON.parse(JSON.stringify(DEFAULT_DATA)), data.content);
     } else {
-      // Seed initial data if empty
-      console.log('Seeding initial data to Supabase...');
-      await saveData(DEFAULT_DATA);
+      // Do not attempt unauthenticated writes; return defaults in memory
       return JSON.parse(JSON.stringify(DEFAULT_DATA));
     }
   } catch(e) { 
@@ -175,9 +173,14 @@ function deepMerge(target, source) {
   return target;
 }
 
-/** Save portfolio data to Supabase. */
+/** Save portfolio data to Supabase (requires authenticated admin session). */
 async function saveData(data) {
   const supabase = getSupabase();
+  const { data: { session }, error: sessionErr } = await supabase.auth.getSession();
+  if (sessionErr || !session || !session.user) {
+    throw new Error('Unauthorized: authenticated admin session required to save data.');
+  }
+
   if (!data) data = await getData();
   
   data._version = DATA_VERSION;
@@ -213,9 +216,14 @@ async function saveData(data) {
   }
 }
 
-/** Hard reset: clear data from Supabase (Caution!) */
+/** Hard reset: clear data from Supabase (Requires authenticated admin session) */
 async function hardReset() {
   const supabase = getSupabase();
+  const { data: { session }, error: sessionErr } = await supabase.auth.getSession();
+  if (sessionErr || !session || !session.user) {
+    alert('Unauthorized: admin session required.');
+    return;
+  }
   if (confirm('Are you sure you want to delete ALL data from Supabase?')) {
     const { error } = await supabase
       .from('portfolio_data')

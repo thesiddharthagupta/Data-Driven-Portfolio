@@ -4,6 +4,32 @@
 
 let currentData = null;
 let cropper = null;
+const adminProjectsMap = new Map();
+
+function safeHttpUrl(url) {
+    const raw = String(url || '').trim();
+    return /^https?:\/\//i.test(raw) ? raw : '';
+}
+
+// TODO: After base64 thumbnail migration is verified, restrict safeImageUrl() to http(s) URLs only and remove the data: branch.
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+
+function validateImageFile(file) {
+    if (!file) return 'No file selected.';
+    if (!ALLOWED_IMAGE_TYPES.has(file.type)) {
+        return 'Invalid file type. Only JPEG, PNG, and WebP images are allowed.';
+    }
+    if (file.size > MAX_IMAGE_BYTES) {
+        return 'File too large. Maximum allowed image size is 5 MB.';
+    }
+    return null;
+}
+
+function safeImageUrl(url) {
+    const raw = String(url || '').trim();
+    return (/^https?:\/\//i.test(raw) || /^data:image\/(png|jpeg|webp);base64,/i.test(raw)) ? raw : '';
+}
 
 // ── Initialization ───────────────────────────
 document.addEventListener('DOMContentLoaded', async () => {
@@ -226,13 +252,86 @@ function loadDashboard() {
     loadExperience();
     loadCertifications();
 
-    // GitHub Sync Credentials (stored in browser)
+    // GitHub Sync Username (PAT removed; TODO: GitHub sync will move server-side in Phase 3)
+    try { localStorage.removeItem('gh_sync_token'); } catch (_) {}
     const usernameInput = document.getElementById('sync-username');
-    const tokenInput = document.getElementById('sync-token');
     if (usernameInput) usernameInput.value = localStorage.getItem('gh_sync_username') || '';
-    if (tokenInput) tokenInput.value = localStorage.getItem('gh_sync_token') || '';
 
+    loadSiteSettings();
     updateSyncUI();
+}
+
+// ── Public Settings (public.settings table) ──
+async function loadSiteSettings() {
+    try {
+        const supabase = getSupabase();
+        const { data, error } = await supabase
+            .from('settings')
+            .select('*')
+            .eq('id', 1)
+            .maybeSingle();
+
+        if (error) {
+            console.warn('Settings table not ready or unreadable:', error.message);
+            return;
+        }
+        if (!data) return;
+
+        const setVal = (id, val) => {
+            const el = document.getElementById(id);
+            if (el) el.value = val || '';
+        };
+        setVal('settings-headline', data.headline);
+        setVal('settings-subheadline', data.subheadline);
+        setVal('settings-availability', data.availability_text);
+        setVal('settings-resume-url', data.resume_url);
+        setVal('settings-location', data.location);
+        setVal('settings-seo-title', data.seo_title);
+        setVal('settings-seo-description', data.seo_description);
+    } catch (e) {
+        console.warn('Failed to load site settings:', e);
+    }
+}
+
+async function saveSiteSettings() {
+    const headline = (document.getElementById('settings-headline')?.value || '').trim();
+    const subheadline = (document.getElementById('settings-subheadline')?.value || '').trim();
+    const availability_text = (document.getElementById('settings-availability')?.value || '').trim();
+    const resumeRaw = (document.getElementById('settings-resume-url')?.value || '').trim();
+    const location = (document.getElementById('settings-location')?.value || '').trim();
+    const seo_title = (document.getElementById('settings-seo-title')?.value || '').trim();
+    const seo_description = (document.getElementById('settings-seo-description')?.value || '').trim();
+
+    if (resumeRaw && !safeHttpUrl(resumeRaw)) {
+        showToast('Resume URL must start with https:// or http://', 'error');
+        return;
+    }
+
+    try {
+        const supabase = getSupabase();
+        const payload = {
+            id: 1,
+            headline,
+            subheadline,
+            availability_text,
+            resume_url: resumeRaw || null,
+            location,
+            seo_title,
+            seo_description,
+            visible: true,
+            updated_at: new Date().toISOString()
+        };
+        const { error } = await supabase
+            .from('settings')
+            .upsert(payload, { onConflict: 'id' });
+
+        if (error) throw error;
+        showToast('Public settings saved!', 'success');
+        await logActivity('Updated Public Settings', { headline, location });
+    } catch (e) {
+        console.error('Error saving site settings:', e);
+        showToast('Failed to save public settings: ' + e.message, 'error');
+    }
 }
 
 // ── General Settings ─────────────────────────
@@ -253,8 +352,10 @@ function handlePhotoUpload(event) {
     const file = event.target.files[0];
     if (!file) return;
 
-    if (!file.type.startsWith('image/')) {
-        alert('Please select an image file.');
+    const validationError = validateImageFile(file);
+    if (validationError) {
+        showToast(validationError, 'error');
+        event.target.value = '';
         return;
     }
 
@@ -301,8 +402,12 @@ async function applyCrop() {
 
     canvas.toBlob(async (blob) => {
         try {
+            if (!blob || blob.size > MAX_IMAGE_BYTES) {
+                showToast('Cropped image exceeds 5 MB limit.', 'error');
+                return;
+            }
             showToast('Uploading photo...');
-            const publicUrl = await uploadFile(blob, 'portfolio-assets', 'profile_photo.webp');
+            const publicUrl = await uploadFile(blob, 'portfolio-assets', `profile_photo_${Date.now()}.webp`);
             currentData.profile.photo = publicUrl;
             currentData.profile.photoHidden = false;
             await persistData();
@@ -439,14 +544,23 @@ function loadCertifications() {
                 <label>Verification Link (Optional)</label>
                 <input type="text" value="${escapeAdminHTML(cert.link)}" onchange="currentData.certifications[${index}].link=this.value">
             </div>
+            <div style="display:flex; gap:1rem; align-items:center; margin-bottom:1rem;">
+                <label style="display:flex; align-items:center; gap:0.4rem; cursor:pointer;">
+                    <input type="checkbox" ${cert.visible !== false ? 'checked' : ''} onchange="currentData.certifications[${index}].visible=this.checked"> Visible
+                </label>
+                <div class="field-group" style="margin:0; width:120px;">
+                    <label>Order</label>
+                    <input type="number" value="${Number.isFinite(Number(cert.sort_order)) ? Number(cert.sort_order) : index}" onchange="currentData.certifications[${index}].sort_order=parseInt(this.value, 10) || 0">
+                </div>
+            </div>
             <div class="field-group">
                 <label>Achievement Photo (Optional)</label>
                 <div style="display: flex; gap: 15px; align-items: center; margin-top: 5px;">
                     <div class="achievement-thumb-preview" id="ach-thumb-prev-${index}">
-                        ${cert.image ? `<img src="${cert.image}" style="width:100%; height:100%; object-fit:cover;">` : '<span style="font-size:0.7rem; color:var(--text-muted);">No Image</span>'}
+                        ${safeImageUrl(cert.image) ? `<img src="${escapeAdminHTML(safeImageUrl(cert.image))}" style="width:100%; height:100%; object-fit:cover;">` : '<span style="font-size:0.7rem; color:var(--text-muted);">No Image</span>'}
                     </div>
                     <button class="btn-admin btn-secondary-admin" onclick="document.getElementById('ach-upload-${index}').click()">📁 Upload Photo</button>
-                    <input type="file" id="ach-upload-${index}" style="display:none;" accept="image/*" onchange="handleAchievementPhotoUpload(event, ${index})">
+                    <input type="file" id="ach-upload-${index}" style="display:none;" accept="image/jpeg,image/png,image/webp" onchange="handleAchievementPhotoUpload(event, ${index})">
                     ${cert.image ? `<button class="btn-admin btn-danger-admin" style="padding:5px 10px; width:auto;" onclick="removeAchievementPhoto(${index})">🗑️ Clear</button>` : ''}
                 </div>
             </div>
@@ -460,9 +574,17 @@ async function handleAchievementPhotoUpload(event, index) {
     const file = event.target.files[0];
     if (!file) return;
 
+    const validationError = validateImageFile(file);
+    if (validationError) {
+        showToast(validationError, 'error');
+        event.target.value = '';
+        return;
+    }
+
     try {
         showToast('Uploading achievement photo...');
-        const publicUrl = await uploadFile(file, 'portfolio-assets', `achievements/${Date.now()}-${file.name}`);
+        const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+        const publicUrl = await uploadFile(file, 'portfolio-assets', `achievements/${Date.now()}-${safeName}`);
         currentData.certifications[index].image = publicUrl;
         loadCertifications(); // Re-render to show preview
         showToast('Achievement photo uploaded!');
@@ -488,6 +610,9 @@ function deleteCertification(index) {
 }
 
 async function saveCertifications() {
+    if (Array.isArray(currentData.certifications)) {
+        currentData.certifications.sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
+    }
     const prev = await persistData();
     await logActivity('Updated Achievements', { count: currentData.certifications.length }, prev);
 }
@@ -511,12 +636,22 @@ function loadEducation() {
     const list = document.getElementById('education-list');
     list.innerHTML = '';
     (currentData.education || []).forEach((edu, index) => {
+        const orderVal = Number.isFinite(Number(edu.sort_order)) ? Number(edu.sort_order) : index;
         list.innerHTML += `
             <div class="form-card list-item" style="margin-bottom:15px;">
-                <div class="field-group"><label>School/University</label><input type="text" value="${edu.school}" onchange="updateEdu(${index}, 'school', this.value)"></div>
-                <div class="field-group"><label>Degree</label><input type="text" value="${edu.degree}" onchange="updateEdu(${index}, 'degree', this.value)"></div>
-                <div class="field-group"><label>Duration</label><input type="text" value="${edu.duration}" onchange="updateEdu(${index}, 'duration', this.value)"></div>
-                <div class="field-group"><label>Description</label><textarea onchange="updateEdu(${index}, 'description', this.value)">${edu.description}</textarea></div>
+                <div class="field-group"><label>School/University</label><input type="text" value="${escapeAdminHTML(edu.school)}" onchange="updateEdu(${index}, 'school', this.value)"></div>
+                <div class="field-group"><label>Degree</label><input type="text" value="${escapeAdminHTML(edu.degree)}" onchange="updateEdu(${index}, 'degree', this.value)"></div>
+                <div class="field-group"><label>Duration</label><input type="text" value="${escapeAdminHTML(edu.duration)}" onchange="updateEdu(${index}, 'duration', this.value)"></div>
+                <div class="field-group"><label>Description</label><textarea onchange="updateEdu(${index}, 'description', this.value)">${escapeAdminHTML(edu.description)}</textarea></div>
+                <div style="display:flex; gap:1rem; align-items:center; margin-bottom:1rem;">
+                    <label style="display:flex; align-items:center; gap:0.4rem; cursor:pointer;">
+                        <input type="checkbox" ${edu.visible !== false ? 'checked' : ''} onchange="updateEdu(${index}, 'visible', this.checked)"> Visible
+                    </label>
+                    <div class="field-group" style="margin:0; width:120px;">
+                        <label>Order</label>
+                        <input type="number" value="${orderVal}" onchange="updateEdu(${index}, 'sort_order', parseInt(this.value, 10) || 0)">
+                    </div>
+                </div>
                 <button class="btn-admin btn-danger-admin" onclick="removeEdu(${index})">✕ Remove</button>
             </div>
         `;
@@ -524,12 +659,15 @@ function loadEducation() {
 }
 function addEducation() {
     if (!currentData.education) currentData.education = [];
-    currentData.education.push({ school: 'New University', degree: 'Degree Name', duration: '2024 - 2028', description: '' });
+    currentData.education.push({ school: 'New University', degree: 'Degree Name', duration: '2024 - 2028', description: '', visible: true, sort_order: currentData.education.length });
     loadEducation();
 }
 function updateEdu(idx, key, val) { currentData.education[idx][key] = val; }
 function removeEdu(idx) { currentData.education.splice(idx, 1); loadEducation(); }
 async function saveEducation() {
+    if (Array.isArray(currentData.education)) {
+        currentData.education.sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
+    }
     const prev = await persistData();
     const summary = currentData.education.map(e => e.school || e.degree).filter(Boolean).join(', ');
     await logActivity('Updated Education', { list: summary }, prev);
@@ -539,12 +677,22 @@ function loadExperience() {
     const list = document.getElementById('experience-list');
     list.innerHTML = '';
     (currentData.experience || []).forEach((exp, index) => {
+        const orderVal = Number.isFinite(Number(exp.sort_order)) ? Number(exp.sort_order) : index;
         list.innerHTML += `
             <div class="form-card list-item" style="margin-bottom:15px;">
-                <div class="field-group"><label>Company/Project</label><input type="text" value="${exp.company}" onchange="updateExp(${index}, 'company', this.value)"></div>
-                <div class="field-group"><label>Role</label><input type="text" value="${exp.role}" onchange="updateExp(${index}, 'role', this.value)"></div>
-                <div class="field-group"><label>Duration</label><input type="text" value="${exp.duration}" onchange="updateExp(${index}, 'duration', this.value)"></div>
-                <div class="field-group"><label>Description</label><textarea onchange="updateExp(${index}, 'description', this.value)">${exp.description}</textarea></div>
+                <div class="field-group"><label>Company/Project</label><input type="text" value="${escapeAdminHTML(exp.company)}" onchange="updateExp(${index}, 'company', this.value)"></div>
+                <div class="field-group"><label>Role</label><input type="text" value="${escapeAdminHTML(exp.role)}" onchange="updateExp(${index}, 'role', this.value)"></div>
+                <div class="field-group"><label>Duration</label><input type="text" value="${escapeAdminHTML(exp.duration)}" onchange="updateExp(${index}, 'duration', this.value)"></div>
+                <div class="field-group"><label>Description</label><textarea onchange="updateExp(${index}, 'description', this.value)">${escapeAdminHTML(exp.description)}</textarea></div>
+                <div style="display:flex; gap:1rem; align-items:center; margin-bottom:1rem;">
+                    <label style="display:flex; align-items:center; gap:0.4rem; cursor:pointer;">
+                        <input type="checkbox" ${exp.visible !== false ? 'checked' : ''} onchange="updateExp(${index}, 'visible', this.checked)"> Visible
+                    </label>
+                    <div class="field-group" style="margin:0; width:120px;">
+                        <label>Order</label>
+                        <input type="number" value="${orderVal}" onchange="updateExp(${index}, 'sort_order', parseInt(this.value, 10) || 0)">
+                    </div>
+                </div>
                 <button class="btn-admin btn-danger-admin" onclick="removeExp(${index})">✕ Remove</button>
             </div>
         `;
@@ -552,12 +700,15 @@ function loadExperience() {
 }
 function addExperience() {
     if (!currentData.experience) currentData.experience = [];
-    currentData.experience.push({ company: 'Company Name', role: 'Role Name', duration: '2024 - Present', description: '' });
+    currentData.experience.push({ company: 'Company Name', role: 'Role Name', duration: '2024 - Present', description: '', visible: true, sort_order: currentData.experience.length });
     loadExperience();
 }
 function updateExp(idx, key, val) { currentData.experience[idx][key] = val; }
 function removeExp(idx) { currentData.experience.splice(idx, 1); loadExperience(); }
 async function saveExperience() {
+    if (Array.isArray(currentData.experience)) {
+        currentData.experience.sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
+    }
     const prev = await persistData();
     const summary = currentData.experience.map(e => e.title || e.company).filter(Boolean).join(', ');
     await logActivity('Updated Experience', { list: summary }, prev);
@@ -566,20 +717,40 @@ async function saveExperience() {
 function loadSkills() {
     const list = document.getElementById('skills-list');
     list.innerHTML = '';
-    currentData.about.skills.forEach((skill, index) => {
+    (currentData.about.skills || []).forEach((skill, index) => {
+        const orderVal = Number.isFinite(Number(skill.sort_order)) ? Number(skill.sort_order) : index;
         list.innerHTML += `
             <div class="form-card list-item" style="margin-bottom:15px;">
-                <div class="field-group"><label>Skill Title</label><input type="text" value="${skill.title}" onchange="updateSkill(${index}, 'title', this.value)"></div>
-                <div class="field-group"><label>Description</label><input type="text" value="${skill.description}" onchange="updateSkill(${index}, 'description', this.value)"></div>
+                <div class="field-group"><label>Category</label><input type="text" value="${escapeAdminHTML(skill.title)}" onchange="updateSkill(${index}, 'title', this.value)"></div>
+                <div class="field-group"><label>Skills (comma-separated, no percentages)</label><input type="text" value="${escapeAdminHTML(skill.description)}" onchange="updateSkill(${index}, 'description', this.value)"></div>
+                <div style="display:flex; gap:1.25rem; align-items:center; flex-wrap:wrap; margin-bottom:1rem;">
+                    <label style="display:flex; align-items:center; gap:0.4rem; cursor:pointer;">
+                        <input type="checkbox" ${skill.learning ? 'checked' : ''} onchange="updateSkill(${index}, 'learning', this.checked)"> Currently learning
+                    </label>
+                    <label style="display:flex; align-items:center; gap:0.4rem; cursor:pointer;">
+                        <input type="checkbox" ${skill.visible !== false ? 'checked' : ''} onchange="updateSkill(${index}, 'visible', this.checked)"> Visible
+                    </label>
+                    <div class="field-group" style="margin:0; width:120px;">
+                        <label>Order</label>
+                        <input type="number" value="${orderVal}" onchange="updateSkill(${index}, 'sort_order', parseInt(this.value, 10) || 0)">
+                    </div>
+                </div>
                 <button class="btn-admin btn-danger-admin" onclick="removeSkill(${index})">✕ Remove</button>
             </div>
         `;
     });
 }
-function addSkill() { currentData.about.skills.push({ title: 'Skill Name', description: 'Tech detail' }); loadSkills(); }
+function addSkill() {
+    if (!currentData.about.skills) currentData.about.skills = [];
+    currentData.about.skills.push({ title: 'Category Name', description: 'Skill A, Skill B', learning: false, visible: true, sort_order: currentData.about.skills.length });
+    loadSkills();
+}
 function updateSkill(idx, key, val) { currentData.about.skills[idx][key] = val; }
 function removeSkill(idx) { currentData.about.skills.splice(idx, 1); loadSkills(); }
 async function saveSkills() {
+    if (Array.isArray(currentData.about.skills)) {
+        currentData.about.skills.sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
+    }
     const prev = await persistData();
     const summary = currentData.about.skills.map(s => s.title).filter(Boolean).join(', ');
     await logActivity('Updated Skills', { list: summary }, prev);
@@ -607,68 +778,80 @@ async function loadProjects() {
             return;
         }
 
+        adminProjectsMap.clear();
         grid.innerHTML = projects.map(proj => {
-            const isHidden = proj.display_order === -1;
-            const projJson = JSON.stringify(proj).replace(/'/g, "&#39;");
+            const safeId = escapeAdminHTML(proj.id);
+            adminProjectsMap.set(String(proj.id), proj);
+            const isHidden = proj.visible === false || proj.display_order === -1;
+            const isPinned = Boolean(proj.featured ?? proj.is_featured);
+            const safeThumb = safeImageUrl(proj.thumbnail_url || proj.thumbnail);
+            const safeGithub = safeHttpUrl(proj.repo_url || proj.github_url);
             
-            const thumbDisplay = proj.thumbnail 
+            const thumbDisplay = safeThumb
                 ? `<div class="project-admin-thumb-wrap">
-                     <img src="${proj.thumbnail}" class="project-admin-thumb">
-                     <button class="thumb-edit-overlay" onclick='openProjectEditModal(${projJson})'>Change Image</button>
+                     <img src="${escapeAdminHTML(safeThumb)}" class="project-admin-thumb">
+                     <button class="thumb-edit-overlay" onclick="openProjectEditModalById('${safeId}')">Change Image</button>
                    </div>`
-                : `<div class="project-admin-thumb-empty" onclick='openProjectEditModal(${projJson})'>
+                : `<div class="project-admin-thumb-empty" onclick="openProjectEditModalById('${safeId}')">
                      <span>📸 Add Thumbnail</span>
                    </div>`;
 
             return `
-            <div class="project-admin-card" id="proj-${proj.id}" style="${isHidden ? 'opacity:0.6;' : ''}">
+            <div class="project-admin-card" id="proj-${safeId}" style="${isHidden ? 'opacity:0.6;' : ''}">
                 <div class="project-admin-header">
                     <h4>${escapeAdminHTML(proj.title)}</h4>
                     <div class="project-admin-actions">
-                        <button class="btn-icon-admin" onclick='openProjectEditModal(${projJson})' title="Edit project details">📝</button>
-                        <button class="btn-icon-admin ${proj.is_featured ? 'active' : ''}" onclick="togglePin('${proj.id}', ${proj.is_featured})" title="${proj.is_featured ? 'Unpin' : 'Pin'} project">📌</button>
-                        <button class="btn-icon-admin ${isHidden ? 'active' : ''}" onclick="toggleHide('${proj.id}', ${isHidden})" title="${isHidden ? 'Show' : 'Hide'} project">${isHidden ? '🙈' : '👁️'}</button>
-                        <button class="btn-icon-admin" onclick="deleteProject('${proj.id}')" title="Delete project" style="color:#f87171;">🗑️</button>
+                        <button class="btn-icon-admin" onclick="openProjectEditModalById('${safeId}')" title="Edit project details">📝</button>
+                        <button class="btn-icon-admin ${isPinned ? 'active' : ''}" onclick="togglePin('${safeId}', ${isPinned})" title="${isPinned ? 'Unpin' : 'Pin'} project">📌</button>
+                        <button class="btn-icon-admin ${isHidden ? 'active' : ''}" onclick="toggleHide('${safeId}', ${Boolean(isHidden)})" title="${isHidden ? 'Show' : 'Hide'} project">${isHidden ? '🙈' : '👁️'}</button>
+                        <button class="btn-icon-admin" onclick="deleteProject('${safeId}')" title="Delete project" style="color:#f87171;">🗑️</button>
                     </div>
                 </div>
                 ${thumbDisplay}
                 <p class="project-admin-desc">${escapeAdminHTML(proj.description || 'No description.')}</p>
                 <div class="project-admin-footer">
                     <div class="project-tags">
-                        ${(proj.tech_stack || []).slice(0, 3).map(t => `<span class="tag">${t}</span>`).join('')}
+                        ${(proj.tech_stack || []).slice(0, 3).map(t => `<span class="tag">${escapeAdminHTML(t)}</span>`).join('')}
                     </div>
-                    ${proj.github_url ? `<a href="${proj.github_url}" target="_blank" class="btn-icon-admin" title="View on GitHub">🔗</a>` : ''}
+                    ${safeGithub ? `<a href="${escapeAdminHTML(safeGithub)}" target="_blank" rel="noopener noreferrer" class="btn-icon-admin" title="View on GitHub">🔗</a>` : ''}
                 </div>
             </div>
         `}).join('');
     } catch (e) {
         console.error('Error loading projects:', e);
-        grid.innerHTML = `<p style="color:#f87171;">Error loading projects: ${e.message}. Make sure the database tables are created.</p>`;
+        grid.innerHTML = `<p style="color:#f87171;">Error loading projects: ${escapeAdminHTML(e.message)}. Make sure the database tables are created.</p>`;
     }
 }
 
 function escapeAdminHTML(str) {
-    return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
 }
 
 async function togglePin(id, current) {
     const supabase = getSupabase();
     const { error } = await supabase.from('projects').update({
+        featured: !current,
         is_featured: !current,
         updated_at: new Date()
     }).eq('id', id);
-    if (error) return showToast('Error: ' + error.message);
+    if (error) return showToast('Error: ' + error.message, 'error');
     loadProjects();
-    showToast(current ? 'Project unpinned' : 'Project pinned 📌');
+    showToast(current ? 'Project unpinned' : 'Project pinned');
 }
 
 async function toggleHide(id, current) {
     const supabase = getSupabase();
     const { error } = await supabase.from('projects').update({
+        visible: current,
         display_order: current ? 0 : -1,
         updated_at: new Date()
     }).eq('id', id);
-    if (error) return showToast('Error: ' + error.message);
+    if (error) return showToast('Error: ' + error.message, 'error');
     loadProjects();
     showToast(current ? 'Project visible again' : 'Project hidden');
 }
@@ -718,15 +901,66 @@ function filterProjects(type) {
 
 // ── Project Modal Logic ──────────────────
 
+function openProjectEditModalById(id) {
+    const proj = adminProjectsMap.get(String(id));
+    if (proj) openProjectEditModal(proj);
+}
+
+function slugifyProjectTitle(str) {
+    return String(str || '')
+        .toLowerCase()
+        .trim()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '');
+}
+
 function openProjectEditModal(proj) {
     const modal = document.getElementById('project-edit-modal');
-    document.getElementById('edit-project-id').value = proj.id;
-    document.getElementById('edit-project-title').value = proj.title || '';
-    document.getElementById('edit-project-desc').value = proj.description || '';
-    document.getElementById('edit-project-link').value = proj.link || proj.homepage_url || '';
-    document.getElementById('edit-project-thumb-url').value = proj.thumbnail || '';
+    const setVal = (id, val) => { const el = document.getElementById(id); if (el) el.value = val ?? ''; };
+    setVal('edit-project-id', proj.id);
+    setVal('edit-project-title', proj.title || '');
+    setVal('edit-project-slug', proj.slug || slugifyProjectTitle(proj.title));
+    setVal('edit-project-summary', proj.summary || '');
+    setVal('edit-project-desc', proj.description || '');
+    setVal('edit-project-overview', proj.overview || '');
+    setVal('edit-project-problem', proj.problem || '');
+    setVal('edit-project-solution', proj.solution || '');
+    setVal('edit-project-architecture', proj.architecture || '');
+    setVal('edit-project-tech-stack', Array.isArray(proj.tech_stack) ? proj.tech_stack.join(', ') : '');
+    setVal('edit-project-language', proj.language || '');
+    setVal('edit-project-algorithms', proj.algorithms || '');
+    setVal('edit-project-challenges', proj.challenges || '');
+    setVal('edit-project-outcome', proj.outcome || '');
+    setVal('edit-project-repo-url', proj.repo_url || proj.github_url || '');
+    setVal('edit-project-link', proj.demo_url || proj.link || proj.homepage_url || '');
+    setVal('edit-project-status', proj.status || 'completed');
+    setVal('edit-project-sort-order', Number.isFinite(Number(proj.sort_order)) ? proj.sort_order : (proj.display_order >= 0 ? proj.display_order : 0));
+    setVal('edit-project-screenshots', Array.isArray(proj.screenshots) ? proj.screenshots.join('\n') : '');
+    const effectiveThumb = proj.thumbnail_url || proj.thumbnail || '';
+    setVal('edit-project-thumb-url', effectiveThumb);
 
-    updateThumbPreview(proj.thumbnail);
+    const featEl = document.getElementById('edit-project-featured');
+    if (featEl) featEl.checked = Boolean(proj.featured ?? proj.is_featured);
+    const visEl = document.getElementById('edit-project-visible');
+    if (visEl) visEl.checked = proj.visible !== false && proj.display_order !== -1;
+
+    const titleEl = document.getElementById('edit-project-title');
+    const slugEl = document.getElementById('edit-project-slug');
+    if (slugEl) {
+        slugEl.dataset.manual = proj.slug ? 'true' : 'false';
+        slugEl.oninput = () => {
+            slugEl.dataset.manual = slugEl.value.trim() ? 'true' : 'false';
+        };
+    }
+    if (titleEl && slugEl) {
+        titleEl.oninput = () => {
+            if (slugEl.dataset.manual !== 'true') {
+                slugEl.value = slugifyProjectTitle(titleEl.value);
+            }
+        };
+    }
+
+    updateThumbPreview(effectiveThumb);
     modal.style.display = 'block';
 }
 
@@ -736,10 +970,18 @@ function closeProjectModal() {
 
 function updateThumbPreview(url) {
     const preview = document.getElementById('edit-project-thumb-preview');
-    if (url) {
-        preview.innerHTML = `<img src="${url}" style="width:100%; height:100%; object-fit:cover;">`;
+    const safe = safeImageUrl(url);
+    preview.innerHTML = '';
+    if (safe) {
+        const img = document.createElement('img');
+        img.src = safe;
+        img.style.cssText = 'width:100%; height:100%; object-fit:cover;';
+        preview.appendChild(img);
     } else {
-        preview.innerHTML = `<span style="color: var(--text-muted); font-size: 0.8rem;">No Image</span>`;
+        const span = document.createElement('span');
+        span.style.cssText = 'color: var(--text-muted); font-size: 0.8rem;';
+        span.textContent = 'No Image';
+        preview.appendChild(span);
     }
 }
 
@@ -747,9 +989,17 @@ async function handleThumbnailUpload(event) {
     const file = event.target.files[0];
     if (!file) return;
 
+    const validationError = validateImageFile(file);
+    if (validationError) {
+        showToast(validationError, 'error');
+        event.target.value = '';
+        return;
+    }
+
     try {
         showToast('Uploading thumbnail...');
-        const publicUrl = await uploadFile(file, 'portfolio-assets', `projects/${Date.now()}-${file.name}`);
+        const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+        const publicUrl = await uploadFile(file, 'portfolio-assets', `projects/${Date.now()}-${safeName}`);
         document.getElementById('edit-project-thumb-url').value = publicUrl;
         updateThumbPreview(publicUrl);
         showToast('Thumbnail uploaded!');
@@ -758,20 +1008,142 @@ async function handleThumbnailUpload(event) {
     }
 }
 
+async function handleScreenshotsUpload(event) {
+    const files = Array.from(event.target.files || []);
+    if (files.length === 0) return;
+
+    for (const file of files) {
+        const validationError = validateImageFile(file);
+        if (validationError) {
+            showToast(`${file.name}: ${validationError}`, 'error');
+            event.target.value = '';
+            return;
+        }
+    }
+
+    const textarea = document.getElementById('edit-project-screenshots');
+    const existing = (textarea?.value || '')
+        .split(/[\n,]/)
+        .map(s => s.trim())
+        .filter(Boolean);
+
+    try {
+        showToast(`Uploading ${files.length} screenshot(s)...`);
+        for (const file of files) {
+            const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+            const publicUrl = await uploadFile(file, 'portfolio-assets', `projects/screenshots/${Date.now()}-${safeName}`);
+            existing.push(publicUrl);
+        }
+        if (textarea) textarea.value = existing.join('\n');
+        event.target.value = '';
+        showToast('Screenshots uploaded!');
+    } catch (e) {
+        showToast('Screenshot upload failed: ' + e.message, 'error');
+    }
+}
+
 async function saveProjectEdit() {
     const id = document.getElementById('edit-project-id').value;
+    const title = (document.getElementById('edit-project-title')?.value || '').trim();
+    const rawSlug = (document.getElementById('edit-project-slug')?.value || '').trim();
+    const slug = rawSlug ? rawSlug.toLowerCase() : slugifyProjectTitle(title);
+    const repoRaw = (document.getElementById('edit-project-repo-url')?.value || '').trim();
+    const demoRaw = (document.getElementById('edit-project-link')?.value || '').trim();
+    const thumbRaw = (document.getElementById('edit-project-thumb-url')?.value || '').trim();
+    const status = document.getElementById('edit-project-status')?.value || 'completed';
+    const sortOrder = parseInt(document.getElementById('edit-project-sort-order')?.value || '0', 10) || 0;
+    const featured = Boolean(document.getElementById('edit-project-featured')?.checked);
+    const visible = Boolean(document.getElementById('edit-project-visible')?.checked);
+
+    if (!title) {
+        showToast('Project title is required.', 'error');
+        return;
+    }
+    if (slug && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
+        showToast('Slug must use lowercase letters, numbers, and hyphens only.', 'error');
+        return;
+    }
+    if (repoRaw && !safeHttpUrl(repoRaw)) {
+        showToast('Repo URL must start with https:// or http://', 'error');
+        return;
+    }
+    if (demoRaw && !safeHttpUrl(demoRaw)) {
+        showToast('Demo URL must start with https:// or http://', 'error');
+        return;
+    }
+    if (thumbRaw && !safeImageUrl(thumbRaw)) {
+        showToast('Thumbnail URL must be a valid https:// or http:// URL.', 'error');
+        return;
+    }
+    if (!['completed', 'in-progress', 'prototype'].includes(status)) {
+        showToast('Invalid project status.', 'error');
+        return;
+    }
+
+    const screenshotsRaw = (document.getElementById('edit-project-screenshots')?.value || '')
+        .split(/[\n,]/)
+        .map(s => s.trim())
+        .filter(Boolean);
+    for (const sUrl of screenshotsRaw) {
+        if (!safeHttpUrl(sUrl)) {
+            showToast('All screenshot URLs must start with https:// or http://', 'error');
+            return;
+        }
+    }
+
+    const techStack = (document.getElementById('edit-project-tech-stack')?.value || '')
+        .split(',')
+        .map(s => s.trim())
+        .filter(Boolean);
+
     const payload = {
-        title: document.getElementById('edit-project-title').value,
-        description: document.getElementById('edit-project-desc').value,
-        link: document.getElementById('edit-project-link').value,
-        homepage_url: document.getElementById('edit-project-link').value, // Dual support
-        thumbnail: document.getElementById('edit-project-thumb-url').value,
-        manual_override: true, 
+        title,
+        slug: slug || null,
+        summary: (document.getElementById('edit-project-summary')?.value || '').trim(),
+        description: (document.getElementById('edit-project-desc')?.value || '').trim(),
+        overview: (document.getElementById('edit-project-overview')?.value || '').trim(),
+        problem: (document.getElementById('edit-project-problem')?.value || '').trim(),
+        solution: (document.getElementById('edit-project-solution')?.value || '').trim(),
+        architecture: (document.getElementById('edit-project-architecture')?.value || '').trim(),
+        tech_stack: techStack,
+        language: (document.getElementById('edit-project-language')?.value || '').trim() || null,
+        algorithms: (document.getElementById('edit-project-algorithms')?.value || '').trim(),
+        challenges: (document.getElementById('edit-project-challenges')?.value || '').trim(),
+        outcome: (document.getElementById('edit-project-outcome')?.value || '').trim(),
+        repo_url: repoRaw || null,
+        github_url: repoRaw || null,
+        demo_url: demoRaw || null,
+        link: demoRaw || null,
+        homepage_url: demoRaw || null,
+        status,
+        featured,
+        is_featured: featured,
+        visible,
+        sort_order: sortOrder,
+        display_order: visible ? sortOrder : -1,
+        screenshots: screenshotsRaw,
+        thumbnail_url: safeHttpUrl(thumbRaw) || null,
+        manual_override: true,
         updated_at: new Date().toISOString()
     };
 
     try {
         const supabase = getSupabase();
+
+        if (slug) {
+            const { data: existingSlug, error: slugErr } = await supabase
+                .from('projects')
+                .select('id')
+                .eq('slug', slug)
+                .neq('id', id)
+                .maybeSingle();
+            if (slugErr) throw slugErr;
+            if (existingSlug) {
+                showToast('Slug is already in use by another project.', 'error');
+                return;
+            }
+        }
+
         const { error } = await supabase
             .from('projects')
             .update(payload)
@@ -779,14 +1151,22 @@ async function saveProjectEdit() {
 
         if (error) throw error;
 
-        showToast('Project updated successfully!');
+        showToast('Project updated successfully!', 'success');
         closeProjectModal();
         loadProjects();
-        await logActivity('Edited Project Details', { title: payload.title, id: id });
+        await logActivity('Edited Project Details', { title: payload.title, slug: payload.slug, id });
     } catch (e) {
         console.error('Save error:', e);
-        alert('SAVE FAILED: ' + e.message + '\n\nIf the error mentions a missing column, please run the SQL in migration.sql in your Supabase dashboard.');
-        showToast('Save failed: ' + e.message, 'error');
+        const isUniqueViolation = e && (
+            e.code === '23505' ||
+            String(e.message || '').includes('23505') ||
+            String(e.message || '').includes('projects_slug_unique_idx')
+        );
+        if (isUniqueViolation) {
+            showToast('Slug is already in use by another project. Please choose a unique slug.', 'error');
+        } else {
+            showToast('Save failed: ' + (e.message || 'Unknown error'), 'error');
+        }
     }
 }
 
@@ -832,9 +1212,8 @@ async function triggerSync() {
         console.warn('Server sync unavailable, falling back to browser sync.');
     }
 
-    // 2. Fallback to Client-Side Sync
+    // 2. Fallback to Client-Side Sync (TODO: GitHub sync will move server-side in Phase 3)
     const username = (document.getElementById('sync-username')?.value || '').trim();
-    const token = (document.getElementById('sync-token')?.value || '').trim();
     if (!username) {
         showToast('Enter your GitHub username first', 'error');
         btn.disabled = false;
@@ -843,7 +1222,7 @@ async function triggerSync() {
         return;
     }
 
-    setGitHubCredentials(username, token);
+    setGitHubCredentials(username, '');
     btn.textContent = '⏳ Browser Syncing…';
     bar.style.width = '30%';
 
@@ -903,13 +1282,12 @@ async function updateSyncUI() {
 }
 
 function saveGitHubCredentials() {
+    // TODO: GitHub sync will move server-side in Phase 3 (no PAT stored in localStorage)
     const username = document.getElementById('sync-username')?.value.trim();
-    const token = document.getElementById('sync-token')?.value.trim();
     if (username) {
-        setGitHubCredentials(username, token);
+        setGitHubCredentials(username, '');
         localStorage.setItem('gh_sync_username', username);
-        if (token) localStorage.setItem('gh_sync_token', token);
-        showToast('GitHub credentials saved! These will persist in your browser.', 'success');
+        showToast('GitHub username saved.', 'success');
     }
 }
 
@@ -943,9 +1321,10 @@ async function loadMessages() {
         }
 
         grid.innerHTML = messages.map(msg => {
-            const time = new Date(msg.created_at).toLocaleString();
+            const time = escapeAdminHTML(new Date(msg.created_at).toLocaleString());
+            const safeMsgId = escapeAdminHTML(msg.id);
             return `
-            <div class="project-admin-card" id="msg-${msg.id}">
+            <div class="project-admin-card" id="msg-${safeMsgId}">
                 <div class="project-admin-header">
                     <h4 style="margin:0;">${escapeAdminHTML(msg.name)}</h4>
                     <div style="font-size: 0.8rem; color: var(--text-muted);">${time}</div>
@@ -955,13 +1334,13 @@ async function loadMessages() {
                 </div>
                 <p class="project-admin-desc" style="white-space: pre-wrap; margin-bottom: 12px; padding: 10px; background: rgba(0,0,0,0.2); border-radius: 6px;">${escapeAdminHTML(msg.message)}</p>
                 <div class="project-admin-footer">
-                    <button class="btn-admin btn-danger-admin" style="padding: 4px 10px; font-size: 0.8rem; width: auto;" onclick="deleteMessage('${msg.id}')">🗑️ Delete</button>
+                    <button class="btn-admin btn-danger-admin" style="padding: 4px 10px; font-size: 0.8rem; width: auto;" onclick="deleteMessage('${safeMsgId}')">🗑️ Delete</button>
                 </div>
             </div>
         `}).join('');
     } catch (e) {
         console.error('Error loading messages:', e);
-        grid.innerHTML = `<p style="color:#f87171;">Error loading messages: ${e.message}</p>`;
+        grid.innerHTML = `<p style="color:#f87171;">Error loading messages: ${escapeAdminHTML(e.message)}</p>`;
     }
 }
 
@@ -1057,7 +1436,8 @@ async function loadActivityLogs() {
         }
 
         list.innerHTML = logs.map(log => {
-            const time = new Date(log.created_at).toLocaleString();
+            const time = escapeAdminHTML(new Date(log.created_at).toLocaleString());
+            const safeLogId = escapeAdminHTML(log.id);
             const hasSnapshot = log.details && log.details.snapshot;
 
             // Clean details for display (remove snapshot)
@@ -1071,16 +1451,16 @@ async function loadActivityLogs() {
                         <strong style="color: var(--text-bright);">${escapeAdminHTML(log.action)}</strong>
                         <span style="font-size: 0.75rem; color: var(--text-muted); margin-left: 10px;">${time}</span>
                     </div>
-                    ${hasSnapshot ? `<button class="btn-admin btn-secondary-admin" style="padding: 4px 10px; font-size: 0.75rem; width: auto;" onclick="revertToSnapshot('${log.id}')">↩ Undo/Revert</button>` : ''}
+                    ${hasSnapshot ? `<button class="btn-admin btn-secondary-admin" style="padding: 4px 10px; font-size: 0.75rem; width: auto;" onclick="revertToSnapshot('${safeLogId}')">↩ Undo/Revert</button>` : ''}
                 </div>
                 <div style="font-size: 0.85rem; color: var(--text-muted); font-family: monospace; white-space: pre-wrap; overflow-x: auto; background: rgba(0,0,0,0.2); padding: 8px; border-radius: 4px;">
-                    ${JSON.stringify(displayDetails, null, 2)}
+                    ${escapeAdminHTML(JSON.stringify(displayDetails, null, 2))}
                 </div>
             </div>
         `}).join('');
     } catch (e) {
         console.error('Error loading logs:', e);
-        list.innerHTML = `<p style="color:#f87171;">Error loading logs: ${e.message}</p>`;
+        list.innerHTML = `<p style="color:#f87171;">Error loading logs: ${escapeAdminHTML(e.message)}</p>`;
     }
 }
 
