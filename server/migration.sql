@@ -116,11 +116,18 @@ ALTER TABLE portfolio_data ENABLE ROW LEVEL SECURITY;
 
 -- Policies for portfolio_data
 DROP POLICY IF EXISTS "portfolio_data_select_public" ON portfolio_data;
-DROP POLICY IF EXISTS "portfolio_data_update_admin" ON portfolio_data;
-DROP POLICY IF EXISTS "portfolio_data_insert_admin" ON portfolio_data;
 CREATE POLICY "portfolio_data_select_public" ON portfolio_data FOR SELECT USING (true);
-CREATE POLICY "portfolio_data_update_admin" ON portfolio_data FOR UPDATE USING (auth.role() = 'authenticated');
-CREATE POLICY "portfolio_data_insert_admin" ON portfolio_data FOR INSERT WITH CHECK (auth.role() = 'authenticated');
+DO $$
+BEGIN
+    DROP POLICY IF EXISTS "portfolio_data_update_admin" ON portfolio_data;
+    DROP POLICY IF EXISTS "portfolio_data_insert_admin" ON portfolio_data;
+    IF to_regprocedure('public.is_admin()') IS NOT NULL THEN
+        CREATE POLICY "portfolio_data_update_admin" ON portfolio_data
+            FOR UPDATE USING (public.is_admin()) WITH CHECK (public.is_admin());
+        CREATE POLICY "portfolio_data_insert_admin" ON portfolio_data
+            FOR INSERT WITH CHECK (public.is_admin());
+    END IF;
+END $$;
 
 
 -- ── ADMIN ACTIVITY LOGS ──
@@ -134,8 +141,14 @@ CREATE TABLE IF NOT EXISTS admin_logs (
 ALTER TABLE admin_logs ENABLE ROW LEVEL SECURITY;
 
 -- Only Admin can read/insert logs
-DROP POLICY IF EXISTS "admin_logs_auth_all" ON admin_logs;
-CREATE POLICY "admin_logs_auth_all" ON admin_logs FOR ALL USING (auth.role() = 'authenticated');
+DO $$
+BEGIN
+    DROP POLICY IF EXISTS "admin_logs_auth_all" ON admin_logs;
+    IF to_regprocedure('public.is_admin()') IS NOT NULL THEN
+        CREATE POLICY "admin_logs_auth_all" ON admin_logs
+            FOR ALL USING (public.is_admin()) WITH CHECK (public.is_admin());
+    END IF;
+END $$;
 
 -- 4. Enable Row Level Security
 ALTER TABLE projects    ENABLE ROW LEVEL SECURITY;
@@ -149,10 +162,17 @@ CREATE POLICY "projects_public_read"    ON projects    FOR SELECT USING (true);
 CREATE POLICY "syncstatus_public_read"  ON sync_status FOR SELECT USING (true);
 
 -- 6. Authenticated (admin) full access
-DROP POLICY IF EXISTS "projects_auth_all"    ON projects;
-DROP POLICY IF EXISTS "syncstatus_auth_all"  ON sync_status;
-CREATE POLICY "projects_auth_all"   ON projects    FOR ALL USING (auth.role() = 'authenticated');
-CREATE POLICY "syncstatus_auth_all" ON sync_status FOR ALL USING (auth.role() = 'authenticated');
+DO $$
+BEGIN
+    DROP POLICY IF EXISTS "projects_auth_all" ON projects;
+    DROP POLICY IF EXISTS "syncstatus_auth_all" ON sync_status;
+    IF to_regprocedure('public.is_admin()') IS NOT NULL THEN
+        CREATE POLICY "projects_auth_all" ON projects
+            FOR ALL USING (public.is_admin()) WITH CHECK (public.is_admin());
+        CREATE POLICY "syncstatus_auth_all" ON sync_status
+            FOR ALL USING (public.is_admin()) WITH CHECK (public.is_admin());
+    END IF;
+END $$;
 
 -- 7. Create contact_messages table
 CREATE TABLE IF NOT EXISTS contact_messages (
@@ -171,8 +191,14 @@ DROP POLICY IF EXISTS "contact_insert_public" ON contact_messages;
 CREATE POLICY "contact_insert_public" ON contact_messages FOR INSERT WITH CHECK (true);
 
 -- Only Admin can read contact messages
-DROP POLICY IF EXISTS "contact_read_auth" ON contact_messages;
-CREATE POLICY "contact_read_auth" ON contact_messages FOR SELECT USING (auth.role() = 'authenticated');
+DO $$
+BEGIN
+    DROP POLICY IF EXISTS "contact_read_auth" ON contact_messages;
+    IF to_regprocedure('public.is_admin()') IS NOT NULL THEN
+        CREATE POLICY "contact_read_auth" ON contact_messages
+            FOR SELECT USING (public.is_admin());
+    END IF;
+END $$;
 
 -- Done! You can verify with:
 -- SELECT column_name FROM information_schema.columns WHERE table_name = 'projects';

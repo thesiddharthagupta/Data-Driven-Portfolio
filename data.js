@@ -2,7 +2,6 @@
 // data.js — Portfolio Data Layer (CSE Edition)
 // ============================================
 
-const STORAGE_KEY = 'portfolio_data';
 const DATA_VERSION = 3; // Bump this to force reset on new deployments
 
 const DEFAULT_DATA = {
@@ -39,6 +38,7 @@ const DEFAULT_DATA = {
   about: {
     bio1: "I am Siddharth Gupta, a Computer Science student at BMSIT Bengaluru. I'm passionate about building scalable software and exploring the depths of Data Structures and Algorithms.",
     bio2: "Currently diving into AI and Machine Learning, I enjoy turning complex problems into elegant code. My GitHub profile showcases my continuous learning journey through programming fundamentals and real-world projects like Unity-based simulators.",
+    bio3: "",
     skills: [
       { title: "Languages", description: "Java, Python, C++, C, JavaScript, C#" },
       { title: "Tools & Tech", description: "Unity, Git, GitHub, VS Code, Linux" },
@@ -197,16 +197,24 @@ async function saveData(data) {
     if (fetchErr) throw fetchErr;
 
     if (existing) {
-      const { error } = await supabase
+      const { data: updatedRows, error } = await supabase
         .from('portfolio_data')
         .update({ content: data, updated_at: new Date() })
-        .eq('id', existing.id);
+        .eq('id', existing.id)
+        .select('id');
       if (error) throw error;
+      if (!updatedRows || updatedRows.length === 0) {
+        throw new Error('Save blocked: not an admin session or row not found');
+      }
     } else {
-      const { error } = await supabase
+      const { data: insertedRows, error } = await supabase
         .from('portfolio_data')
-        .insert({ content: data, updated_at: new Date() });
+        .insert({ content: data, updated_at: new Date() })
+        .select('id');
       if (error) throw error;
+      if (!insertedRows || insertedRows.length === 0) {
+        throw new Error('Save blocked: not an admin session or row not found');
+      }
     }
 
     return true;
@@ -225,13 +233,16 @@ async function hardReset() {
     return;
   }
   if (confirm('Are you sure you want to delete ALL data from Supabase?')) {
-    const { error } = await supabase
+    const { data: deletedRows, error } = await supabase
       .from('portfolio_data')
       .delete()
-      .not('id', 'is', null); // Delete all rows
+      .not('id', 'is', null) // Delete all rows
+      .select('id');
     
     if (error) {
        alert('Reset failed: ' + error.message);
+    } else if (!deletedRows || deletedRows.length === 0) {
+       alert('Save blocked: not an admin session or row not found');
     } else {
        location.reload();
     }

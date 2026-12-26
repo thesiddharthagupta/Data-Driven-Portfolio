@@ -230,6 +230,7 @@ function loadDashboard() {
     // About
     document.getElementById('about-bio1').value = currentData.about.bio1 || '';
     document.getElementById('about-bio2').value = currentData.about.bio2 || '';
+    document.getElementById('about-bio3').value = currentData.about.bio3 || '';
     document.getElementById('about-location').value = currentData.about.location || '';
     document.getElementById('about-edu').value = currentData.about.education || '';
     document.getElementById('about-availability').value = currentData.about.availability || '';
@@ -321,11 +322,15 @@ async function saveSiteSettings() {
             visible: true,
             updated_at: new Date().toISOString()
         };
-        const { error } = await supabase
+        const { data: savedRows, error } = await supabase
             .from('settings')
-            .upsert(payload, { onConflict: 'id' });
+            .upsert(payload, { onConflict: 'id' })
+            .select('id');
 
         if (error) throw error;
+        if (!savedRows || savedRows.length === 0) {
+            throw new Error('Save blocked: not an admin session or row not found');
+        }
         showToast('Public settings saved!', 'success');
         await logActivity('Updated Public Settings', { headline, location });
     } catch (e) {
@@ -621,6 +626,7 @@ async function saveCertifications() {
 async function saveAbout() {
     currentData.about.bio1 = document.getElementById('about-bio1').value;
     currentData.about.bio2 = document.getElementById('about-bio2').value;
+    currentData.about.bio3 = document.getElementById('about-bio3').value;
     currentData.about.location = document.getElementById('about-location').value;
     currentData.about.education = document.getElementById('about-edu').value;
     currentData.about.availability = document.getElementById('about-availability').value;
@@ -834,24 +840,26 @@ function escapeAdminHTML(str) {
 
 async function togglePin(id, current) {
     const supabase = getSupabase();
-    const { error } = await supabase.from('projects').update({
+    const { data: rows, error } = await supabase.from('projects').update({
         featured: !current,
         is_featured: !current,
         updated_at: new Date()
-    }).eq('id', id);
+    }).eq('id', id).select('id');
     if (error) return showToast('Error: ' + error.message, 'error');
+    if (!rows || rows.length === 0) return showToast('Save blocked: not an admin session or row not found', 'error');
     loadProjects();
     showToast(current ? 'Project unpinned' : 'Project pinned');
 }
 
 async function toggleHide(id, current) {
     const supabase = getSupabase();
-    const { error } = await supabase.from('projects').update({
+    const { data: rows, error } = await supabase.from('projects').update({
         visible: current,
         display_order: current ? 0 : -1,
         updated_at: new Date()
-    }).eq('id', id);
+    }).eq('id', id).select('id');
     if (error) return showToast('Error: ' + error.message, 'error');
+    if (!rows || rows.length === 0) return showToast('Save blocked: not an admin session or row not found', 'error');
     loadProjects();
     showToast(current ? 'Project visible again' : 'Project hidden');
 }
@@ -859,15 +867,16 @@ async function toggleHide(id, current) {
 async function deleteProject(id) {
     if (!confirm('Delete this project? It will be re-added on the next GitHub sync.')) return;
     const supabase = getSupabase();
-    const { error } = await supabase.from('projects').delete().eq('id', id);
-    if (error) return showToast('Error: ' + error.message);
+    const { data: rows, error } = await supabase.from('projects').delete().eq('id', id).select('id');
+    if (error) return showToast('Error: ' + error.message, 'error');
+    if (!rows || rows.length === 0) return showToast('Save blocked: not an admin session or row not found', 'error');
     loadProjects();
     showToast('Project deleted');
 }
 
 async function addProject() {
     const supabase = getSupabase();
-    const { error } = await supabase.from('projects').insert({
+    const { data: rows, error } = await supabase.from('projects').insert({
         github_id: Date.now(), // temp unique ID for manual projects
         title: 'New Project',
         description: 'Project description…',
@@ -877,8 +886,9 @@ async function addProject() {
         display_order: 0,
         manual_override: true,
         updated_at: new Date()
-    });
-    if (error) return showToast('Error: ' + error.message);
+    }).select('id');
+    if (error) return showToast('Error: ' + error.message, 'error');
+    if (!rows || rows.length === 0) return showToast('Save blocked: not an admin session or row not found', 'error');
     loadProjects();
     showToast('Manual project added');
 }
@@ -923,6 +933,7 @@ function openProjectEditModal(proj) {
     setVal('edit-project-summary', proj.summary || '');
     setVal('edit-project-desc', proj.description || '');
     setVal('edit-project-overview', proj.overview || '');
+    setVal('edit-project-contribution', proj.contribution || '');
     setVal('edit-project-problem', proj.problem || '');
     setVal('edit-project-solution', proj.solution || '');
     setVal('edit-project-architecture', proj.architecture || '');
@@ -1102,6 +1113,7 @@ async function saveProjectEdit() {
         summary: (document.getElementById('edit-project-summary')?.value || '').trim(),
         description: (document.getElementById('edit-project-desc')?.value || '').trim(),
         overview: (document.getElementById('edit-project-overview')?.value || '').trim(),
+        contribution: (document.getElementById('edit-project-contribution')?.value || '').trim(),
         problem: (document.getElementById('edit-project-problem')?.value || '').trim(),
         solution: (document.getElementById('edit-project-solution')?.value || '').trim(),
         architecture: (document.getElementById('edit-project-architecture')?.value || '').trim(),
@@ -1144,12 +1156,16 @@ async function saveProjectEdit() {
             }
         }
 
-        const { error } = await supabase
+        const { data: rows, error } = await supabase
             .from('projects')
             .update(payload)
-            .eq('id', id);
+            .eq('id', id)
+            .select('id');
 
         if (error) throw error;
+        if (!rows || rows.length === 0) {
+            throw new Error('Save blocked: not an admin session or row not found');
+        }
 
         showToast('Project updated successfully!', 'success');
         closeProjectModal();
@@ -1348,8 +1364,11 @@ async function deleteMessage(id) {
     if (!confirm('Are you sure you want to delete this message?')) return;
     try {
         const supabase = getSupabase();
-        const { error } = await supabase.from('contact_messages').delete().eq('id', id);
+        const { data: rows, error } = await supabase.from('contact_messages').delete().eq('id', id).select('id');
         if (error) throw error;
+        if (!rows || rows.length === 0) {
+            throw new Error('Save blocked: not an admin session or row not found');
+        }
         showToast('Message deleted');
         loadMessages();
     } catch (e) {
@@ -1381,7 +1400,8 @@ async function persistData() {
         showToast('Changes saved to Supabase!', 'success');
         return previousData; // Return previous state for logging
     } catch (e) {
-        alert('Error saving changes: ' + e.message);
+        const msg = e && e.message ? e.message : 'Save blocked: not an admin session or row not found';
+        showToast(msg, 'error');
         console.error('Save error:', e);
         return false;
     }
@@ -1408,8 +1428,11 @@ async function logActivity(action, details, snapshot = null) {
         };
         if (snapshot) payload.details.snapshot = snapshot;
 
-        const { error } = await supabase.from('admin_logs').insert(payload);
+        const { data: rows, error } = await supabase.from('admin_logs').insert(payload).select('id');
         if (error) throw error;
+        if (!rows || rows.length === 0) {
+            console.warn('Activity log insert blocked: not an admin session');
+        }
     } catch (e) {
         console.error('Error logging activity:', e);
     }

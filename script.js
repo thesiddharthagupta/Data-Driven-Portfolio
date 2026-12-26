@@ -2,10 +2,26 @@
 // script.js — Public Portfolio Renderer
 // ============================================
 
+const SHOW_COVER_LETTER = false;
+let coverLetterReturnFocus = null;
+let coverLetterPreviousOverflow = '';
+
 function escapeHTML(str) {
     return String(str || '')
         .replace(/&/g, '&amp;').replace(/</g, '&lt;')
         .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+function displayText(value) {
+    const text = typeof value === 'string' ? value.trim() : '';
+    return /^(?:TODO\b|TBD\b|N\/A\b|PLACEHOLDER\b|NO DESCRIPTION PROVIDED\b)/i.test(text) ? '' : text;
+}
+
+function hasCaseStudyContent(project) {
+    return typeof project?.slug === 'string' &&
+        /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(project.slug) &&
+        ['overview', 'problem', 'solution', 'architecture', 'challenges', 'outcome']
+            .some(field => displayText(project[field]));
 }
 
 function safeHttpUrl(url) {
@@ -33,146 +49,162 @@ const LANG_COLORS = {
 };
 
 // ── GitHub Live Stats ─────────────────────────
-const GH_CACHE_KEY = 'gh_stats_cache';
-const GH_CACHE_TTL = 15 * 60 * 1000; // 15 minutes
+function formatRelativeSyncTime(value) {
+    const syncedAt = new Date(value);
+    if (Number.isNaN(syncedAt.getTime())) return '';
 
-async function fetchGitHubStats(username) {
-    // 1. Check sessionStorage cache to avoid blowing through rate limits
-    try {
-        const cached = sessionStorage.getItem(GH_CACHE_KEY);
-        if (cached) {
-            const { ts, data } = JSON.parse(cached);
-            if (Date.now() - ts < GH_CACHE_TTL) {
-                applyGitHubStats(data);
-                return;
+    const seconds = Math.round((syncedAt.getTime() - Date.now()) / 1000);
+    const units = [
+        ['year', 31536000],
+        ['month', 2592000],
+        ['week', 604800],
+        ['day', 86400],
+        ['hour', 3600],
+        ['minute', 60],
+        ['second', 1]
+    ];
+    const formatter = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
+    for (const [unit, size] of units) {
+        if (Math.abs(seconds) >= size || unit === 'second') {
+            return `Last synced ${formatter.format(Math.round(seconds / size), unit)}`;
+        }
+    }
+    return '';
+}
+
+function renderContributionHeatmap(calendar, totalContributions) {
+    const heatmap = document.getElementById('github-contribution-heatmap');
+    const alternative = document.getElementById('github-contribution-alt');
+    if (!heatmap || !alternative) return;
+
+    const weeks = Array.isArray(calendar?.weeks) ? calendar.weeks : [];
+    const daysByWeek = weeks.map(week => Array.isArray(week?.contributionDays) ? week.contributionDays : []);
+    const validDays = daysByWeek.flat().filter(day =>
+        day && /^\d{4}-\d{2}-\d{2}$/.test(day.date) && Number.isFinite(Number(day.contributionCount))
+    );
+    const monthlyTotals = new Map();
+    for (const day of validDays) {
+        const month = day.date.slice(0, 7);
+        monthlyTotals.set(month, (monthlyTotals.get(month) || 0) + Math.max(0, Number(day.contributionCount)));
+    }
+    const busiest = Array.from(monthlyTotals.entries()).sort((a, b) => b[1] - a[1])[0];
+    const busiestMonth = busiest
+        ? new Date(`${busiest[0]}-01T00:00:00Z`).toLocaleDateString(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' })
+        : 'No activity recorded';
+    const busiestCount = busiest ? busiest[1] : 0;
+    const total = Math.max(0, Number(totalContributions) || 0);
+    const maximumDay = Math.max(0, ...validDays.map(day => Number(day.contributionCount)));
+
+    heatmap.innerHTML = daysByWeek.map(week => `
+        <span class="contribution-week">${week.map(day => {
+            if (!day || !/^\d{4}-\d{2}-\d{2}$/.test(day.date) || !Number.isFinite(Number(day.contributionCount))) {
+                return '';
             }
-        }
-    } catch (_) { /* ignore */ }
+            const count = Math.max(0, Number(day.contributionCount));
+            const weekday = Number.isInteger(Number(day.weekday)) && Number(day.weekday) >= 0 && Number(day.weekday) <= 6
+                ? Number(day.weekday)
+                : new Date(`${day.date}T00:00:00Z`).getUTCDay();
+            const level = count === 0 || maximumDay === 0 ? 0 : Math.min(4, Math.ceil((count / maximumDay) * 4));
+            return `<span class="contribution-day" data-level="${level}" style="--day-row:${weekday + 1}" title="${escapeHTML(`${count} contributions on ${day.date}`)}" aria-hidden="true"></span>`;
+        }).join('')}</span>
+    `).join('');
 
-    // 2. Fetch user profile (repos, followers)
-    let profileData = null;
-    let contribTotal = null;
-
-    try {
-        const profileRes = await fetch(`https://api.github.com/users/${username}`, {
-            headers: { Accept: 'application/vnd.github.v3+json' }
-        });
-        if (profileRes.ok) {
-            profileData = await profileRes.json();
-        }
-    } catch (_) { /* API unreachable */ }
-
-    // 3. Fetch contribution count via third-party contributions API
-    try {
-        const contribRes = await fetch(
-            `https://github-contributions-api.jogruber.de/v4/${username}?y=last`,
-            { signal: AbortSignal.timeout(8000) }
-        );
-        if (contribRes.ok) {
-            const contribData = await contribRes.json();
-            // Sum up all contribution counts for the year
-            contribTotal = contribData.total
-                ? Object.values(contribData.total).reduce((a, b) => a + b, 0)
-                : null;
-        }
-    } catch (_) { /* Contributions API unreachable */ }
-
-    // 4. Count unique languages across repos
-    let langCount = null;
-    try {
-        const reposRes = await fetch(
-            `https://api.github.com/users/${username}/repos?per_page=100&type=public`,
-            { headers: { Accept: 'application/vnd.github.v3+json' } }
-        );
-        if (reposRes.ok) {
-            const repos = await reposRes.json();
-            const langs = new Set(repos.map(r => r.language).filter(Boolean));
-            langCount = langs.size;
-        }
-    } catch (_) { /* ignore */ }
-
-    // 5. Build stats object
-    const stats = {
-        repos: profileData?.public_repos ?? null,
-        followers: profileData?.followers ?? null,
-        contributions: contribTotal,
-        languages: langCount
-    };
-
-    // 6. Cache result
-    try {
-        sessionStorage.setItem(GH_CACHE_KEY, JSON.stringify({ ts: Date.now(), data: stats }));
-    } catch (_) { /* ignore */ }
-
-    applyGitHubStats(stats);
+    const summary = `Contribution activity for the last 12 months: ${total} contributions. Busiest month: ${busiestMonth}, ${busiestCount} contributions.`;
+    heatmap.setAttribute('aria-label', summary);
+    alternative.textContent = summary;
 }
 
-async function applyGitHubStats(stats) {
+function renderTopLanguages(topLanguages) {
+    const bar = document.getElementById('github-language-bar');
+    const legend = document.getElementById('github-language-legend');
+    if (!bar || !legend) return;
+
+    const languages = (Array.isArray(topLanguages) ? topLanguages : [])
+        .filter(language => language && typeof language.name === 'string' && language.name.trim())
+        .map(language => ({
+            name: language.name.trim(),
+            bytes: Math.max(0, Number(language.bytes) || 0),
+            percent: Number(language.percent)
+        }))
+        .filter(language => language.bytes > 0)
+        .slice(0, 5);
+    const totalBytes = languages.reduce((sum, language) => sum + language.bytes, 0);
+
+    const segments = languages.map(language => {
+        const percent = Number.isFinite(language.percent)
+            ? Math.max(0, Math.min(100, language.percent))
+            : (totalBytes ? (language.bytes / totalBytes) * 100 : 0);
+        const color = LANG_COLORS[language.name] || LANG_COLORS.default;
+        return { ...language, percent, color };
+    });
+
+    const description = segments.map(language => `${language.name} ${language.percent.toFixed(1)}%`).join(', ');
+    bar.setAttribute('aria-label', description ? `Top languages by bytes: ${description}` : 'No language data available.');
+    bar.innerHTML = segments.map(language =>
+        `<span class="github-language-segment" style="width:${language.percent}%;background-color:${language.color}" aria-hidden="true"></span>`
+    ).join('');
+    legend.innerHTML = segments.map(language =>
+        `<li><span class="github-language-swatch" style="background-color:${language.color}" aria-hidden="true"></span><span>${escapeHTML(language.name)}</span><span>${language.percent.toFixed(1)}%</span></li>`
+    ).join('');
+}
+
+function renderSyncedGitHubStats(stats) {
+    const section = document.getElementById('github-activity');
+    const details = document.getElementById('github-synced-details');
+    const repos = document.getElementById('stat-repos');
+    const contributions = document.getElementById('stat-contributions');
     const badge = document.getElementById('stats-live-badge');
-    const errorEl = document.getElementById('stats-error');
-    const portfolioData = await getData();
-    const fallback = portfolioData.stats || { repos: 7, contributions: 485, followers: 3, languages: 5 };
-    let anyLive = false;
-    let anyFailed = false;
+    if (!section || !details || !repos || !contributions || !badge) return;
 
-    function setStatEl(id, value, fallbackValue, suffix = '') {
-        const el = document.getElementById(id);
-        if (!el) return;
-        if (value !== null && value !== undefined) {
-            animateNumber(el, value, suffix);
-            anyLive = true;
-        } else {
-            el.textContent = fallbackValue + suffix;
-            anyFailed = true;
-        }
-    }
+    repos.textContent = Number(stats.public_repos).toLocaleString();
+    contributions.textContent = Number(stats.total_contributions).toLocaleString();
+    renderContributionHeatmap(stats.contribution_calendar, stats.total_contributions);
+    renderTopLanguages(stats.top_languages);
+    const lastSynced = document.getElementById('github-last-synced');
+    if (lastSynced) lastSynced.textContent = formatRelativeSyncTime(stats.synced_at);
+    details.hidden = false;
+    badge.hidden = false;
+    section.hidden = false;
+    const footerGithubLink = document.getElementById('footer-github-link');
+    if (footerGithubLink) footerGithubLink.hidden = false;
 
-    setStatEl('stat-repos', stats.repos, fallback.repos ?? 7);
-    setStatEl('stat-contributions', stats.contributions, fallback.contributions ?? 485);
-
-    const langEl = document.getElementById('stat-languages');
-    if (langEl) {
-        if (stats.languages !== null && stats.languages !== undefined) {
-            langEl.textContent = stats.languages + '+';
-            anyLive = true;
-        } else {
-            langEl.textContent = (fallback.languages ?? 5) + '+';
-            anyFailed = true;
-        }
-    }
-
-    if (anyLive && badge) badge.style.display = 'flex';
-    if (anyFailed && errorEl) {
-        errorEl.style.display = 'block';
-        errorEl.textContent = 'Some live stats unavailable — using cached data';
-    }
+    document.querySelectorAll('img[src*="github-readme-stats"], img[src*="github-readme-streak-stats"]')
+        .forEach(image => { image.hidden = true; });
 }
 
-function animateNumber(el, target, suffix = '') {
-    if (!el) return;
-    const duration = 1500;
-    const start = performance.now();
-    // Parse current value, default to 0
-    const from = parseInt(el.textContent.replace(/[^\d]/g, ''), 10) || 0;
-    
-    // Don't animate if target is same as current or not a number
-    if (from === target || isNaN(target)) {
-        el.textContent = (target || 0) + suffix;
-        return;
-    }
+async function fetchGitHubStats() {
+    try {
+        const supabase = getSupabase();
+        const [statsResult, reposResult] = await Promise.all([
+            supabase
+                .from('github_stats')
+                .select('id, public_repos, total_contributions, contribution_calendar, top_languages, synced_at')
+                .eq('id', 1)
+                .maybeSingle(),
+            supabase
+                .from('github_repos')
+                .select('repo_id, name, language, languages, stars, forks, html_url, is_fork, is_archived, pushed_at')
+        ]);
 
-    function tick(now) {
-        const elapsed = now - start;
-        const progress = Math.min(elapsed / duration, 1);
-        // Ease-out cubic for smoother feel
-        const eased = 1 - Math.pow(1 - progress, 3);
-        const current = Math.round(from + (target - from) * eased);
-        el.textContent = current + suffix;
-        if (progress < 1) {
-            requestAnimationFrame(tick);
+        if (statsResult.error || reposResult.error) {
+            console.warn('GitHub activity query failed.', statsResult.error || reposResult.error);
+            return;
         }
+
+        const stats = statsResult.data;
+        const repos = reposResult.data;
+        const syncedAt = stats?.synced_at;
+        const validDate = typeof syncedAt === 'string' && !Number.isNaN(new Date(syncedAt).getTime());
+        const validCounts = Number.isFinite(Number(stats?.public_repos)) &&
+            Number.isFinite(Number(stats?.total_contributions));
+        if (!validDate || !validCounts || !Array.isArray(repos) || repos.length === 0) {
+            return;
+        }
+
+        renderSyncedGitHubStats(stats);
+    } catch (error) {
+        console.warn('GitHub activity is unavailable.', error);
     }
-    requestAnimationFrame(tick);
 }
 
 
@@ -193,10 +225,15 @@ async function fetchPublicSettings() {
 
 function pickNonEmpty(preferred, fallback) {
     if (typeof preferred === 'string') {
-        const trimmed = preferred.trim();
-        return trimmed !== '' ? trimmed : fallback;
+        const cleaned = displayText(preferred);
+        return cleaned || fallback;
     }
     return preferred ?? fallback;
+}
+
+function getAboutParagraphs(about) {
+    return [about.bio1, about.bio2, about.bio3]
+        .map(displayText);
 }
 
 async function renderPortfolio() {
@@ -204,92 +241,195 @@ async function renderPortfolio() {
 
     // ── General & Settings (per-field non-empty override, portfolio_data fallback) ──
     const s = siteSettings || {};
-    document.title = pickNonEmpty(s.seo_title, data.general.pageTitle || 'Siddharth Gupta | Portfolio');
+    document.title = pickNonEmpty(s.seo_title, 'Siddharth Gupta | Computer Science Student & Software Developer');
     const metaDescVal = pickNonEmpty(s.seo_description, '');
     if (metaDescVal) {
         const metaDesc = document.querySelector('meta[name="description"]');
         if (metaDesc) metaDesc.setAttribute('content', metaDescVal);
     }
-    const tagline = document.getElementById('hero-tagline');
-    if (tagline) tagline.textContent = pickNonEmpty(s.subheadline, data.general.tagline || '');
-    const heroName = document.getElementById('hero-name');
-    if (heroName) heroName.textContent = data.general.name || 'Siddharth Gupta';
+    const heroHeadline = document.getElementById('hero-headline');
+    if (heroHeadline) {
+        heroHeadline.textContent = pickNonEmpty(s.headline, 'Building software that solves real problems.');
+    }
+    const heroSubheadline = document.getElementById('hero-subheadline');
+    if (heroSubheadline) {
+        heroSubheadline.textContent = pickNonEmpty(
+            s.subheadline,
+            'I build practical applications, explore intelligent systems, and turn ideas into working software.'
+        );
+    }
+    const heroLocation = document.getElementById('hero-location');
+    const heroLocationValue = document.getElementById('hero-location-value');
+    const location = displayText(s.location);
+    if (heroLocation && heroLocationValue) {
+        heroLocationValue.textContent = location;
+        heroLocation.hidden = !location;
+    }
+    const heroAvailability = document.getElementById('hero-availability');
+    const heroAvailabilityValue = document.getElementById('hero-availability-value');
+    const availability = displayText(s.availability_text);
+    if (heroAvailability && heroAvailabilityValue) {
+        heroAvailabilityValue.textContent = availability;
+        heroAvailability.hidden = !availability;
+    }
 
     // ── Footer ───────────────────────────────
     const footerText = document.getElementById('footer-text-display');
-    if (footerText) footerText.textContent = data.footer.copyrightText || `© ${new Date().getFullYear()} Siddharth Gupta`;
+    if (footerText) footerText.textContent = displayText(data.footer?.copyrightText) || `© ${new Date().getFullYear()} Siddharth Gupta`;
 
-    const sortVisible = (arr) => (arr || [])
+    const sortVisible = (arr) => (Array.isArray(arr) ? arr : [])
         .filter(item => item && item.visible !== false)
         .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
+    const setSectionLinksVisible = (sectionId, visible) => {
+        document.querySelectorAll(`.nav-link[data-section="${sectionId}"], .footer-nav a[href="#${sectionId}"]`)
+            .forEach(link => { link.hidden = !visible; });
+    };
 
-    // ── Education ────────────────────────────
-    const eduList = document.getElementById('education-list');
-    if (eduList) {
-        eduList.innerHTML = sortVisible(data.education).map(edu => `
-            <div class="timeline-item">
-                <div class="timeline-dot"></div>
-                <div class="timeline-content">
-                    <span class="duration">${escapeHTML(edu.duration)}</span>
-                    <h3>${escapeHTML(edu.degree)}</h3>
-                    <span class="institution">${escapeHTML(edu.school)}</span>
-                    <p class="description">${escapeHTML(edu.description)}</p>
-                </div>
-            </div>
+    // ── About ─────────────────────────────────
+    const about = data.about || {};
+    const aboutSection = document.getElementById('about');
+    const aboutParagraphs = getAboutParagraphs(about);
+    const aboutParagraphElements = ['about-bio1', 'about-bio2', 'about-bio3']
+        .map(id => document.getElementById(id));
+    aboutParagraphElements.forEach((element, index) => {
+        if (!element) return;
+        const paragraph = aboutParagraphs[index] || '';
+        element.textContent = paragraph;
+        element.hidden = !paragraph;
+    });
+    const hasAboutParagraph = aboutParagraphs.some(Boolean);
+    if (aboutSection) aboutSection.hidden = !hasAboutParagraph;
+    setSectionLinksVisible('about', hasAboutParagraph);
+
+    // ── Skills ────────────────────────────────
+    const skillsGrid = document.getElementById('skills-grid');
+    const skillsSection = document.getElementById('skills');
+    const skillGroups = new Map();
+    for (const skill of sortVisible(about.skills)) {
+        const category = displayText(skill.category || skill.title);
+        if (!category) continue;
+
+        const group = skillGroups.get(category) || { skills: [], learning: false };
+        const listedSkills = Array.isArray(skill.skills)
+            ? skill.skills
+            : (Array.isArray(skill.items) ? skill.items : null);
+        const names = listedSkills || (skill.name || skill.skill
+            ? [skill.name || skill.skill || skill.title]
+            : String(skill.description || '').split(','));
+        names.forEach(name => {
+            const cleanedName = displayText(name);
+            if (cleanedName) group.skills.push(cleanedName);
+        });
+        group.learning = group.learning || skill.learning === true || skill.is_learning === true;
+        skillGroups.set(category, group);
+    }
+    if (skillsGrid) {
+        skillsGrid.innerHTML = Array.from(skillGroups.entries()).map(([category, group]) => `
+            <section class="skill-group">
+                <h3>${escapeHTML(category)}${group.learning ? ' <span class="learning-tag">Learning</span>' : ''}</h3>
+                <div class="skill-tags">${group.skills.map(name => `<span class="skill-tag">${escapeHTML(name)}</span>`).join('')}</div>
+            </section>
         `).join('');
     }
+    if (skillsSection) skillsSection.hidden = skillGroups.size === 0;
+    setSectionLinksVisible('skills', skillGroups.size > 0);
 
-    // ── Experience ───────────────────────────
-    const expList = document.getElementById('experience-list');
-    if (expList) {
-        expList.innerHTML = sortVisible(data.experience).map(exp => `
-            <div class="timeline-item">
-                <div class="timeline-dot"></div>
-                <div class="timeline-content">
-                    <span class="duration">${escapeHTML(exp.duration)}</span>
-                    <h3>${escapeHTML(exp.role)}</h3>
-                    <span class="company">${escapeHTML(exp.company)}</span>
-                    <p class="description">${escapeHTML(exp.description)}</p>
-                </div>
-            </div>
-        `).join('');
-    }
-
-    // ── Certifications ────────────────────────
-    const certificationsList = document.getElementById('certifications-list');
-    if (certificationsList) {
-        certificationsList.innerHTML = sortVisible(data.certifications).map(cert => `
-            <div class="timeline-item">
-                <div class="timeline-dot"></div>
-                <div class="timeline-content">
-                    <span class="duration">${escapeHTML(cert.date)}</span>
-                    ${safeImageUrl(cert.image) ? `
-                        <div class="achievement-image-wrap">
-                            <img src="${escapeHTML(safeImageUrl(cert.image))}" alt="${escapeHTML(cert.title)}" class="achievement-image">
+    // ── Education, experience, and achievements ──
+    const resumeSection = document.getElementById('resume');
+    const timelineGroups = [
+        { id: 'education-group', list: 'education-list', entries: sortVisible(data.education), title: item => item.degree, organization: item => item.school },
+        { id: 'experience-group', list: 'experience-list', entries: sortVisible(data.experience), title: item => item.role || item.title, organization: item => item.company || item.organization },
+        {
+            id: 'achievements-group',
+            list: 'certifications-list',
+            entries: sortVisible([...(Array.isArray(data.achievements) ? data.achievements : []), ...(Array.isArray(data.certifications) ? data.certifications : [])]),
+            title: item => item.title || item.name,
+            organization: item => item.organization || item.issuer || item.company
+        }
+    ];
+    let timelineItemCount = 0;
+    for (const group of timelineGroups) {
+        const groupElement = document.getElementById(group.id);
+        const listElement = document.getElementById(group.list);
+        const items = group.entries.filter(item => {
+            return Boolean(displayText(group.title(item)));
+        });
+        if (listElement) {
+            listElement.innerHTML = items.map(item => {
+                const title = displayText(group.title(item));
+                const organization = displayText(group.organization(item));
+                const date = displayText(item.duration || item.date || item.dates);
+                const description = displayText(item.description || item.summary);
+                const certificateUrl = safeHttpUrl(item.link);
+                const imageUrl = safeHttpUrl(item.image);
+                return `
+                    <article class="timeline-item">
+                        <div class="timeline-dot" aria-hidden="true"></div>
+                        <div class="timeline-content">
+                            ${date ? `<span class="duration">${escapeHTML(date)}</span>` : ''}
+                            ${imageUrl !== '#' ? `<img src="${escapeHTML(imageUrl)}" alt="${escapeHTML(title)}" class="achievement-image" loading="lazy" decoding="async" width="320" height="200">` : ''}
+                            <h4>${escapeHTML(title)}</h4>
+                            ${organization ? `<span class="company">${escapeHTML(organization)}</span>` : ''}
+                            ${description ? `<p class="description">${escapeHTML(description)}</p>` : ''}
+                            ${certificateUrl !== '#' ? `<a href="${escapeHTML(certificateUrl)}" target="_blank" rel="noopener noreferrer" class="cert-link">View certificate</a>` : ''}
                         </div>
-                    ` : ''}
-                    <h3>${escapeHTML(cert.title)}</h3>
-                    <span class="company">${escapeHTML(cert.issuer)}</span>
-                    ${safeHttpUrl(cert.link) !== '#' ? `<a href="${escapeHTML(safeHttpUrl(cert.link))}" target="_blank" rel="noopener noreferrer" class="cert-link">View Certificate ↗</a>` : ''}
-                </div>
-            </div>
-        `).join('');
+                    </article>
+                `;
+            }).join('');
+        }
+        if (groupElement) groupElement.hidden = items.length === 0;
+        timelineItemCount += items.length;
     }
+    if (resumeSection) resumeSection.hidden = timelineItemCount === 0;
+    setSectionLinksVisible('resume', timelineItemCount > 0);
 
-    // ── About Meta Email ──────────────────────
-    const emailDisplay = document.getElementById('contact-email-display');
-    if (emailDisplay && data.contact.email) {
-        emailDisplay.href = `mailto:${data.contact.email}`;
-        emailDisplay.textContent = data.contact.email;
+    // ── Contact links ─────────────────────────
+    const contactEmail = document.getElementById('contact-email-display');
+    const contactEmailItem = document.getElementById('contact-email-item');
+    const email = typeof data.contact?.email === 'string' ? data.contact.email.trim() : '';
+    const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+    if (contactEmail && contactEmailItem && validEmail) {
+        contactEmail.href = `mailto:${email}`;
+        contactEmail.textContent = email;
+        contactEmailItem.hidden = false;
     }
+    const contactDetails = document.getElementById('contact-details');
+    if (contactDetails) contactDetails.hidden = !validEmail;
+    const socials = data.socials || {};
+    const profile = data.profile || {};
+    const configureContactLink = (id, value) => {
+        const element = document.getElementById(id);
+        if (!element) return;
+        const url = safeHttpUrl(value);
+        if (url === '#') {
+            element.hidden = true;
+            element.removeAttribute('href');
+            return;
+        }
+        element.href = url;
+        element.target = '_blank';
+        element.rel = 'noopener noreferrer';
+        element.hidden = false;
+    };
+    configureContactLink('contact-linkedin', socials.linkedin);
+    configureContactLink('contact-github', socials.github);
+    const settingResumeUrl = safeHttpUrl(s.resume_url);
+    const profileResumeUrl = safeHttpUrl(profile.resumeUrl);
+    configureContactLink('contact-resume', settingResumeUrl !== '#' ? settingResumeUrl : profileResumeUrl);
+    const contactSocialsWrap = document.getElementById('contact-socials-wrap');
+    const profileLinks = ['contact-linkedin', 'contact-github', 'contact-resume']
+        .map(id => document.getElementById(id))
+        .filter(Boolean);
+    if (contactSocialsWrap) contactSocialsWrap.hidden = profileLinks.every(link => link.hidden);
+    const contactSidebar = document.getElementById('contact-sidebar');
+    const contactWrapper = document.getElementById('contact-wrapper');
+    const hasContactDetails = validEmail || profileLinks.some(link => !link.hidden);
+    if (contactSidebar) contactSidebar.hidden = !hasContactDetails;
+    if (contactWrapper) contactWrapper.classList.toggle('contact-form-only', !hasContactDetails);
 
     // ── Socials ──────────────────────────────
     const footerSocials = document.getElementById('footer-socials');
-    const heroSocials = document.getElementById('hero-socials');
-    const contactSocials = document.getElementById('contact-socials-display');
-
-    if (footerSocials || heroSocials || contactSocials) {
-        const socials = data.socials || {};
+    if (footerSocials) {
         const platforms = {
             github: { icon: `<svg viewBox="0 0 24 24"><path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.041-1.416-4.041-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/></svg>`, label: 'GitHub' },
             linkedin: { icon: `<svg viewBox="0 0 24 24"><path d="M19 0h-14c-2.761 0-5 2.239-5 5v14c0 2.761 2.239 5 5 5h14c2.762 0 5-2.239 5-5v-14c0-2.761-2.238-5-5-5zm-11 19h-3v-11h3v11zm-1.5-12.268c-.966 0-1.75-.79-1.75-1.764s.784-1.764 1.75-1.764 1.75.79 1.75 1.764-.783 1.764-1.75 1.764zm13.5 12.268h-3v-5.604c0-3.368-4-3.113-4 0v5.604h-3v-11h3v1.765c1.396-2.586 7-2.777 7 2.476v6.759z"/></svg>`, label: 'LinkedIn' },
@@ -298,219 +438,143 @@ async function renderPortfolio() {
         };
 
         const socialHTML = Object.entries(socials)
-            .filter(([, url]) => url && url.length > 5)
             .map(([platform, url]) => {
                 const p = platforms[platform];
                 if (!p) return '';
-                return `<a href="${escapeHTML(url)}" class="social-icon" target="_blank" rel="noopener noreferrer" title="${p.label}">${p.icon}</a>`;
+                const safeUrl = safeHttpUrl(url);
+                if (safeUrl === '#') return '';
+                return `<a href="${escapeHTML(safeUrl)}" class="social-icon" target="_blank" rel="noopener noreferrer" aria-label="${p.label}">${p.icon}</a>`;
             }).join('');
-
-        const contactSocialHTML = Object.entries(socials)
-            .filter(([, url]) => url && url.length > 5)
-            .map(([platform, url]) => {
-                const p = platforms[platform];
-                if (!p) return '';
-                return `<a href="${escapeHTML(url)}" class="contact-social-link" target="_blank" rel="noopener noreferrer">${p.icon}<span>${p.label}</span></a>`;
-            }).join('');
-
         if (footerSocials) footerSocials.innerHTML = socialHTML;
-        if (heroSocials) heroSocials.innerHTML = socialHTML;
-        if (contactSocials) contactSocials.innerHTML = contactSocialHTML;
     }
 
     // ── Profile Photo ─────────────────────────
-    const photoWrap = document.querySelector('.hero-photo-wrap');
-    const photoImg = document.getElementById('hero-photo-img');
-    const photoPlaceholder = document.getElementById('photo-placeholder');
-    const earthLocationPhoto = document.getElementById('earth-location-photo');
-    const earthLocationEmoji = document.getElementById('earth-location-emoji');
-    const profile = data.profile || {};
-    const shouldShowPhotoFrame = !profile.photoHidden;
-
-    if (photoWrap) {
-        photoWrap.style.display = shouldShowPhotoFrame ? '' : 'none';
-    }
-
-    const emojiEl = document.getElementById('photo-emoji');
-    const cleanMonogram = (profile.fallbackEmoji && !/[\u{1F300}-\u{1FAFF}]/u.test(profile.fallbackEmoji)) ? profile.fallbackEmoji : 'SG';
-    if (emojiEl) emojiEl.textContent = cleanMonogram;
-    if (earthLocationEmoji) earthLocationEmoji.textContent = cleanMonogram;
-
-    if (profile.photo && earthLocationPhoto && earthLocationEmoji) {
-        earthLocationPhoto.src = profile.photo;
-        earthLocationPhoto.style.display = 'block';
-        earthLocationEmoji.style.display = 'none';
-    } else {
-        if (earthLocationPhoto) earthLocationPhoto.style.display = 'none';
-        if (earthLocationEmoji) earthLocationEmoji.style.display = 'inline-flex';
-    }
-
-    if (shouldShowPhotoFrame && profile.photo && photoImg && photoPlaceholder) {
-        photoImg.src = profile.photo;
-        photoImg.style.display = 'block';
-        photoPlaceholder.style.display = 'none';
-    } else if (photoImg) {
-        photoImg.style.display = 'none';
-        if (photoPlaceholder) photoPlaceholder.style.display = shouldShowPhotoFrame ? 'flex' : 'none';
+    const heroProfilePhoto = document.getElementById('hero-profile-photo');
+    const heroPhotoUrl = safeHttpUrl(profile.photo);
+    if (heroProfilePhoto && !profile.photoHidden && heroPhotoUrl !== '#') {
+        heroProfilePhoto.src = heroPhotoUrl;
+        heroProfilePhoto.alt = `${data.general?.name || 'Profile'} profile photo`;
+        heroProfilePhoto.hidden = false;
+    } else if (heroProfilePhoto) {
+        heroProfilePhoto.removeAttribute('src');
+        heroProfilePhoto.hidden = true;
     }
 
     // ── Resume Button ─────────────────────────
     const resumeBtn = document.getElementById('resume-btn');
     if (resumeBtn) {
-        const settingsResume = safeHttpUrl(pickNonEmpty(s.resume_url, ''));
-        if (settingsResume && settingsResume !== '#') {
-            resumeBtn.href = settingsResume;
+        const resumeUrl = settingResumeUrl !== '#' ? settingResumeUrl : profileResumeUrl;
+        if (resumeUrl !== '#') {
+            resumeBtn.href = resumeUrl;
             resumeBtn.setAttribute('target', '_blank');
             resumeBtn.setAttribute('rel', 'noopener noreferrer');
-            resumeBtn.removeAttribute('download');
-            resumeBtn.style.display = 'inline-flex';
-        } else if (profile.resumeFile) {
-            resumeBtn.href = profile.resumeFile;
-            resumeBtn.download = profile.resumeName || 'resume.pdf';
-            resumeBtn.style.display = 'inline-flex';
+            resumeBtn.hidden = false;
         } else {
-            resumeBtn.style.display = 'none';
-            resumeBtn.href = 'javascript:void(0)';
-            resumeBtn.removeAttribute('download');
+            resumeBtn.hidden = true;
+            resumeBtn.removeAttribute('href');
+        }
+    }
+    const githubButton = document.getElementById('hero-github-link');
+    if (githubButton) {
+        const githubUrl = safeHttpUrl((data.socials || {}).github || 'https://github.com/thesiddharthagupta');
+        if (githubUrl !== '#') {
+            githubButton.href = githubUrl;
+        } else {
+            githubButton.hidden = true;
+            githubButton.removeAttribute('href');
         }
     }
 
     // ── About ─────────────────────────────────
-    const about = data.about || {};
-    const bio1 = document.getElementById('about-bio1');
-    const bio2 = document.getElementById('about-bio2');
-    if (bio1) bio1.textContent = about.bio1 || '';
-    if (bio2) bio2.textContent = about.bio2 || '';
-    const loc = document.getElementById('about-location');
-    if (loc) loc.textContent = pickNonEmpty(s.location, about.location || 'Bangalore, India');
-    const edu = document.getElementById('about-edu-summary');
-    if (edu) edu.textContent = about.education || '';
-    const avail = document.getElementById('about-availability');
-    if (avail) avail.textContent = pickNonEmpty(s.availability_text, about.availability || '');
-    const emailMeta = document.getElementById('about-email-meta');
-    if (emailMeta) emailMeta.textContent = about.email || '';
-
-    // ── Skills ────────────────────────────────
-    const skillsGrid = document.getElementById('skills-grid');
-    if (skillsGrid) {
-        skillsGrid.innerHTML = sortVisible(data.about.skills).map(skill => `
-            <div class="skill-card">
-                <div class="skill-icon">${getSkillIcon(skill.title)}</div>
-                <h3>${escapeHTML(skill.title)}${skill.learning ? ' <span class="tag">Learning</span>' : ''}</h3>
-                <p>${escapeHTML(skill.description)}</p>
-            </div>
-        `).join('');
-    }
-
     // ── Projects ──────────────────────────────
     const projectGrid = document.getElementById('project-grid');
-    const seeMoreContainer = document.getElementById('see-more-container');
-
     if (projectGrid) {
         let projects = [];
         try {
             const supabase = getSupabase();
             const { data: dbProjects, error } = await supabase
                 .from('projects')
-                .select('id, title, slug, summary, description, tech_stack, language, repo_url, github_url, demo_url, link, homepage_url, status, featured, is_featured, visible, sort_order, display_order, gradient, thumbnail_url, screenshots, updated_at')
+                .select('id, title, slug, summary, description, overview, contribution, problem, solution, architecture, algorithms, challenges, outcome, tech_stack, language, repo_url, github_url, demo_url, link, homepage_url, status, featured, is_featured, visible, sort_order, display_order, gradient, thumbnail_url, screenshots, updated_at')
                 .eq('visible', true)
                 .order('featured', { ascending: false })
                 .order('sort_order', { ascending: true })
                 .order('updated_at', { ascending: false });
             if (error) throw error;
-            projects = dbProjects && dbProjects.length > 0 ? dbProjects : (data.projects || []);
+            projects = Array.isArray(dbProjects) && dbProjects.length > 0
+                ? dbProjects
+                : (Array.isArray(data.projects) ? data.projects : []);
         } catch (e) {
-            console.error('Error loading projects from Supabase, using fallback:', e);
-            projects = data.projects && data.projects.length > 0 ? data.projects : [];
+            console.warn('Project query failed; using available portfolio data.', e);
+            projects = Array.isArray(data.projects) ? data.projects : [];
         }
 
-        // Final fallback to DEFAULT_DATA if both DB and local state are empty
-        if (projects.length === 0 && typeof DEFAULT_DATA !== 'undefined') {
-            projects = DEFAULT_DATA.projects || [];
-        }
+        const visibleProjects = projects
+            .filter(project => project && project.visible === true && displayText(project.title))
+            .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
+        const featuredProjects = visibleProjects.filter(project => project.featured === true || project.is_featured === true);
+        const selectedProjects = (featuredProjects.length ? featuredProjects : visibleProjects).slice(0, 4);
+        const projectSection = document.getElementById('projects');
+        if (projectSection) projectSection.hidden = selectedProjects.length === 0;
+        setSectionLinksVisible('projects', selectedProjects.length > 0);
 
-        if (projects.length === 0) {
-            projectGrid.innerHTML = '<p class="no-projects">No projects yet. Add some from the admin panel!</p>';
-            if (seeMoreContainer) seeMoreContainer.style.display = 'none';
-        } else {
-            const renderSet = (items) => {
-                return items.map((project, index) => {
-                    const techStack = project.tech_stack || [];
-                    const mainLang = project.language || (techStack.length > 0 ? techStack[0] : '');
-                    const langColor = LANG_COLORS[mainLang] || LANG_COLORS['default'];
-                    const langBadge = mainLang ? `<span class="lang-badge"><span class="lang-dot" style="background:${langColor}"></span>${escapeHTML(mainLang)}</span>` : '';
-                    const githubLink = safeHttpUrl(project.repo_url || project.github_url);
-                    const liveLink = safeHttpUrl(project.demo_url || project.link || project.github_url);
-                    const isLive = safeHttpUrl(project.demo_url || project.link) !== '#';
-                    const cardId = `idx-card-${project.id || project.title.replace(/\W/g, '-')}`;
-                    const thumbnail = safeImageUrl(project.thumbnail_url || project.thumbnail);
+        const projectCards = selectedProjects.map(project => {
+            const title = displayText(project.title);
+            const techStack = Array.isArray(project.tech_stack)
+                ? project.tech_stack.map(displayText).filter(Boolean).slice(0, 5)
+                : [];
+            const description = displayText(project.description);
+            const descriptionSummary = description;
+            const truncatedDescription = descriptionSummary.length > 180
+                ? `${descriptionSummary.slice(0, 177).trimEnd()}...`
+                : descriptionSummary;
+            const summary = displayText(project.summary) || truncatedDescription;
+            const repoUrl = safeHttpUrl(project.repo_url || project.github_url);
+            const demoUrl = safeHttpUrl(project.demo_url || project.homepage_url);
+            const thumbnailUrl = safeHttpUrl(project.thumbnail_url);
+            const status = displayText(project.status);
+            const mainLanguage = displayText(project.language)
+                ? displayText(project.language)
+                : (techStack[0] || '');
 
-                    return `
-                        <article class="project-card stagger-item" style="transition-delay: ${index * 90}ms; cursor: pointer;" id="${cardId}" onclick="window.open('${escapeHTML(liveLink)}', '_blank')">
-                            <div class="project-img-placeholder ${escapeHTML(project.gradient || 'gradient-1')}" id="thumb-${cardId}">
-                                ${thumbnail ? `<img src="${thumbnail}" alt="${escapeHTML(project.title)}" loading="lazy">` : `<div class="thumb-skeleton"></div>`}
-                                <div class="project-overlay">
-                                    <a href="${escapeHTML(githubLink)}" class="project-overlay-btn" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">View Code ↗</a>
-                                </div>
-                            </div>
-                            <div class="project-info">
-                                <div class="project-header-row">
-                                    <h3>${escapeHTML(project.title)}</h3>
-                                    ${langBadge}
-                                </div>
-                                <p>${escapeHTML(project.description)}</p>
-                                <div class="project-tags">
-                                    ${techStack.slice(0, 3).map(tag => `<span class="tag">${escapeHTML(tag)}</span>`).join('')}
-                                </div>
-                                <div class="project-actions">
-                                    <a href="${escapeHTML(liveLink)}" class="view-link" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">${isLive ? 'Live Demo ↗' : 'View Project ↗'}</a>
-                                    <button class="btn-cover-letter" onclick="event.stopPropagation(); openCoverLetter('${escapeHTML(project.title)}', '${escapeHTML(project.description)}', '${escapeHTML(techStack.join(', '))}', '${escapeHTML(mainLang)}')">
-                                        Cover Letter
-                                    </button>
-                                </div>
-                            </div>
-                        </article>
-                    `;
-                }).join('');
-            };
+            return `
+                <article class="project-card">
+                    ${thumbnailUrl !== '#' ? `<div class="project-thumbnail"><img src="${escapeHTML(thumbnailUrl)}" alt="${escapeHTML(title)}" loading="lazy" decoding="async" width="640" height="400"></div>` : ''}
+                    <div class="project-info">
+                        <div class="project-header-row">
+                            <h3>${escapeHTML(title)}</h3>
+                            ${status ? `<span class="status-badge">${escapeHTML(status)}</span>` : ''}
+                        </div>
+                        ${summary ? `<p class="project-summary">${escapeHTML(summary)}</p>` : ''}
+                        ${techStack.length ? `<div class="project-tags">${techStack.map(tag => `<span class="tag">${escapeHTML(tag)}</span>`).join('')}</div>` : ''}
+                        <div class="project-actions">
+                            ${repoUrl !== '#' ? `<a class="view-link" href="${escapeHTML(repoUrl)}" target="_blank" rel="noopener noreferrer">Repository</a>` : ''}
+                            ${demoUrl !== '#' ? `<a class="view-link" href="${escapeHTML(demoUrl)}" target="_blank" rel="noopener noreferrer">Live demo</a>` : ''}
+                            ${hasCaseStudyContent(project) ? `<a class="view-link" href="project.html?slug=${encodeURIComponent(project.slug)}">Read case study</a>` : ''}
+                            ${SHOW_COVER_LETTER ? `<button type="button" class="btn-cover-letter" data-cover-title="${escapeHTML(title)}" data-cover-description="${escapeHTML(summary || description)}" data-cover-tech="${escapeHTML(techStack.join(', '))}" data-cover-language="${escapeHTML(mainLanguage)}">Cover letter</button>` : ''}
+                        </div>
+                    </div>
+                </article>
+            `;
+        }).join('');
+        projectGrid.innerHTML = projectCards;
+        window.initMotionReveals?.();
+        const projectsFooter = document.querySelector('.projects-footer-actions');
+        if (projectsFooter) projectsFooter.hidden = selectedProjects.length === 0;
 
-            const initialCount = 3;
-            projectGrid.innerHTML = renderSet(projects.slice(0, initialCount));
-
-            // Async thumbnail resolution for visible cards (non-blocking, no DB base64 write)
-            if (typeof resolveThumbnail === 'function') {
-                projects.slice(0, initialCount).forEach(project => {
-                    if (!safeImageUrl(project.thumbnail_url || project.thumbnail)) {
-                        const cardId = `idx-card-${project.id || project.title.replace(/\W/g, '-')}`;
-                        const thumbWrap = document.getElementById(`thumb-${cardId}`);
-                        if (!thumbWrap) return;
-                        resolveThumbnail(project, false).then(({ thumbnail_url, alt_text }) => {
-                            const skeleton = thumbWrap.querySelector('.thumb-skeleton');
-                            const safeResolved = safeImageUrl(thumbnail_url);
-                            if (skeleton && safeResolved) {
-                                const img = document.createElement('img');
-                                img.src = safeResolved;
-                                img.alt = alt_text;
-                                img.style.cssText = 'width:100%;height:100%;object-fit:cover;display:block;';
-                                thumbWrap.replaceChild(img, skeleton);
-                            }
-                        }).catch(() => { /* silent fail — gradient fallback stays */ });
-                    }
-                });
-            }
-
-            if (projects.length > initialCount) {
-                if (seeMoreContainer) seeMoreContainer.style.display = 'flex';
-            } else {
-                if (seeMoreContainer) seeMoreContainer.style.display = 'none';
-            }
-        }
+        projectGrid.addEventListener('click', event => {
+            const target = event.target instanceof Element ? event.target : null;
+            const coverButton = target?.closest('.btn-cover-letter');
+            if (!coverButton) return;
+            openCoverLetter(
+                coverButton.dataset.coverTitle,
+                coverButton.dataset.coverDescription,
+                coverButton.dataset.coverTech,
+                coverButton.dataset.coverLanguage
+            );
+        });
     }
 
     // ── Typing Effect ─────────────────────────
-    if (data.general.typingTitles && data.general.typingTitles.length > 0) {
-        initTypingEffect(data.general.typingTitles);
-    }
 }
 
 // ── Cover Letter Logic ──────────────────────
@@ -548,15 +612,63 @@ Thank you for your time and consideration.
 
 Sincerely,
 Siddharth Gupta
-CSE Student & Technical Specialist`;
+Computer Science Student & Software Developer`;
 
     contentEl.textContent = letter;
+    coverLetterReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    coverLetterPreviousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    modal.setAttribute('aria-hidden', 'false');
     modal.style.display = 'block';
+    document.getElementById('close-cover-modal')?.focus();
+}
 
-    // Close on click outside or X
-    const closeBtn = document.getElementById('close-cover-modal');
-    closeBtn.onclick = () => modal.style.display = 'none';
-    window.onclick = (e) => { if (e.target === modal) modal.style.display = 'none'; };
+function closeCoverLetter() {
+    const modal = document.getElementById('cover-letter-modal');
+    if (!modal || modal.style.display === 'none') return;
+    modal.style.display = 'none';
+    modal.setAttribute('aria-hidden', 'true');
+    document.body.style.overflow = coverLetterPreviousOverflow;
+    if (coverLetterReturnFocus?.isConnected) coverLetterReturnFocus.focus();
+}
+
+function initCoverLetterModal() {
+    const modal = document.getElementById('cover-letter-modal');
+    if (!modal) return;
+
+    document.getElementById('close-cover-modal')?.addEventListener('click', closeCoverLetter);
+    document.getElementById('copy-cover-letter')?.addEventListener('click', copyCoverLetter);
+    document.getElementById('download-cover-letter')?.addEventListener('click', downloadCoverLetter);
+    modal.addEventListener('click', event => {
+        if (event.target === modal) closeCoverLetter();
+    });
+    document.addEventListener('keydown', event => {
+        if (modal.getAttribute('aria-hidden') !== 'false' || getComputedStyle(modal).display === 'none') return;
+        if (event.key === 'Escape') {
+            event.preventDefault();
+            closeCoverLetter();
+            return;
+        }
+        if (event.key !== 'Tab') return;
+
+        const focusable = Array.from(modal.querySelectorAll(
+            'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )).filter(element => element.getClientRects().length > 0);
+        if (!focusable.length) {
+            event.preventDefault();
+            modal.querySelector('.modal-content')?.focus();
+            return;
+        }
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (event.shiftKey && (document.activeElement === first || !modal.contains(document.activeElement))) {
+            event.preventDefault();
+            last.focus();
+        } else if (!event.shiftKey && (document.activeElement === last || !modal.contains(document.activeElement))) {
+            event.preventDefault();
+            first.focus();
+        }
+    });
 }
 
 function copyCoverLetter() {
@@ -580,54 +692,8 @@ function downloadCoverLetter() {
     URL.revokeObjectURL(url);
 }
 
-function getSkillIcon(title) {
-    const t = (title || '').toLowerCase();
-    const attrs = 'viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"';
-    if (t.includes('language')) return `<svg ${attrs}><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>`;
-    if (t.includes('tool') || t.includes('tech')) return `<svg ${attrs}><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path></svg>`;
-    if (t.includes('cs') || t.includes('algorithm') || t.includes('data')) return `<svg ${attrs}><rect x="4" y="4" width="16" height="16" rx="2"></rect><rect x="9" y="9" width="6" height="6"></rect><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"></path></svg>`;
-    if (t.includes('professional') || t.includes('support')) return `<svg ${attrs}><rect x="2" y="7" width="20" height="14" rx="2"></rect><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path></svg>`;
-    if (t.includes('web')) return `<svg ${attrs}><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>`;
-    if (t.includes('ai') || t.includes('ml')) return `<svg ${attrs}><circle cx="12" cy="12" r="3"></circle><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"></path></svg>`;
-    return `<svg ${attrs}><circle cx="12" cy="12" r="9"></circle><polyline points="12 7 12 12 15 15"></polyline></svg>`;
-}
-
-// ── Typing Animation ──────────────────────────
-let typingInstance = { timer: null, currentIndex: 0, charIndex: 0, isDeleting: false };
-
-function initTypingEffect(titles) {
-    if (typingInstance.timer) clearTimeout(typingInstance.timer);
-    typingInstance = { timer: null, currentIndex: 0, charIndex: 0, isDeleting: false };
-
-    const el = document.getElementById('typewriter');
-    if (!el) return;
-
-    function type() {
-        const current = titles[typingInstance.currentIndex];
-        if (!current) return;
-        typingInstance.isDeleting ? typingInstance.charIndex-- : typingInstance.charIndex++;
-        el.textContent = current.substring(0, typingInstance.charIndex);
-        let speed = typingInstance.isDeleting ? 50 : 100;
-        if (!typingInstance.isDeleting && typingInstance.charIndex === current.length) {
-            speed = 2000; typingInstance.isDeleting = true;
-        } else if (typingInstance.isDeleting && typingInstance.charIndex === 0) {
-            typingInstance.isDeleting = false;
-            typingInstance.currentIndex = (typingInstance.currentIndex + 1) % titles.length;
-            speed = 500;
-        }
-        typingInstance.timer = setTimeout(type, speed);
-    }
-    type();
-}
-
-// ── Auto-refresh on admin save ────────────────
-window.addEventListener('storage', (e) => {
-    if (e.key === 'portfolio_data') renderPortfolio();
-});
-
 // ── Scroll behaviors ──────────────────────────
 function initScrollBehaviors() {
-    const navbar = document.getElementById('navbar');
     const scrollTopBtn = document.getElementById('scroll-top');
     const sections = document.querySelectorAll('section[id]');
     const navLinks = document.querySelectorAll('.nav-link[data-section]');
@@ -635,15 +701,13 @@ function initScrollBehaviors() {
     window.addEventListener('scroll', () => {
         const scrollY = window.scrollY;
 
-        // Navbar shrink
-        if (navbar) navbar.classList.toggle('scrolled', scrollY > 80);
-
         // Scroll-to-top visibility
         if (scrollTopBtn) scrollTopBtn.classList.toggle('visible', scrollY > 400);
 
         // Active nav link
         let current = '';
         sections.forEach(section => {
+            if (section.hidden) return;
             const sectionTop = section.offsetTop - 120;
             if (scrollY >= sectionTop) current = section.getAttribute('id');
         });
@@ -672,10 +736,14 @@ function initHamburger() {
         hamburger.setAttribute('aria-expanded', String(isOpen));
         hamburger.setAttribute('aria-label', isOpen ? 'Close menu' : 'Open menu');
         document.body.classList.toggle('menu-open', isOpen);
+        if (isOpen) navLinks.querySelector('a')?.focus();
     });
     // Close on nav link click
     navLinks.querySelectorAll('a').forEach(a => {
-        a.addEventListener('click', closeMenu);
+        a.addEventListener('click', () => {
+            closeMenu();
+            hamburger.focus();
+        });
     });
     // Close on outside click
     document.addEventListener('click', (e) => {
@@ -684,34 +752,11 @@ function initHamburger() {
         }
     });
     document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape') closeMenu();
-    });
-}
-
-// ── Animate Stats Counter ─────────────────────
-function animateCounters() {
-    document.querySelectorAll('.stat-number').forEach(el => {
-        const text = el.textContent.trim();
-        const target = parseInt(text.replace(/[^\d]/g, ''), 10);
-        if (isNaN(target)) return;
-        const suffix = text.replace(/[0-9]/g, '');
-        // Use the unified smooth animation function
-        animateNumber(el, target, suffix);
-    });
-}
-
-// ── Intersection Observer for counter ────────
-function initCounterAnimation() {
-    const statsBar = document.querySelector('.stats-bar');
-    if (!statsBar) return;
-    let animated = false;
-    const observer = new IntersectionObserver(entries => {
-        if (entries[0].isIntersecting && !animated) {
-            animated = true;
-            animateCounters();
+        if (e.key === 'Escape' && navLinks.classList.contains('open')) {
+            closeMenu();
+            hamburger.focus();
         }
-    }, { threshold: 0.5 });
-    observer.observe(statsBar);
+    });
 }
 
 // ── Contact Form ──────────────────────────────
@@ -720,19 +765,54 @@ function initContactForm() {
     if (!form) return;
     const submitBtn = document.getElementById('submit-btn');
     const formMsg = document.getElementById('form-msg');
+    const nameInput = document.getElementById('contact-name');
+    const emailInput = document.getElementById('contact-email');
+    const messageInput = document.getElementById('contact-message');
+    const honeypot = document.getElementById('contact-website');
+    const fields = [
+        [nameInput, document.getElementById('contact-name-error')],
+        [emailInput, document.getElementById('contact-email-error')],
+        [messageInput, document.getElementById('contact-message-error')]
+    ];
+    const formStartedAt = Date.now();
+    const minimumSubmitTime = 3000;
+    const cooldownDuration = 30000;
+    let lastRequestAt = 0;
+    let messageTimeout;
+
+    fields.forEach(([input, errorElement]) => {
+        input.addEventListener('input', () => setFieldError(input, errorElement, ''));
+    });
 
     form.addEventListener('submit', async (e) => {
         e.preventDefault();
-        const name = document.getElementById('contact-name').value.trim();
-        const email = document.getElementById('contact-email').value.trim();
-        const message = document.getElementById('contact-message').value.trim();
+        if (submitBtn.disabled) return;
 
-        if (!name || !email || !message) {
-            showFormMsg('Please fill in all fields.', 'error');
+        const name = nameInput.value.trim();
+        const email = emailInput.value.trim();
+        const message = messageInput.value.trim();
+
+        if (honeypot.value.trim() || Date.now() - formStartedAt < minimumSubmitTime) {
+            completeSuccessfully(name);
             return;
         }
 
+        const firstInvalidField = validateFields(name, email, message);
+        if (firstInvalidField) {
+            showFormMsg('Please correct the highlighted fields.', 'error');
+            firstInvalidField.focus();
+            return;
+        }
+
+        if (lastRequestAt && Date.now() - lastRequestAt < cooldownDuration) {
+            showFormMsg('Please wait before sending another message.', 'error');
+            return;
+        }
+
+        clearTimeout(messageTimeout);
+        formMsg.textContent = '';
         setLoading(true);
+        lastRequestAt = Date.now();
 
         try {
             const supabase = getSupabase();
@@ -740,10 +820,7 @@ function initContactForm() {
                 .from('contact_messages')
                 .insert([{ name, email, message }]);
 
-            setLoading(false);
-
             if (error) {
-                console.error('Supabase contact error:', error);
                 showFormMsg('Failed to send message. Please try again.', 'error');
             } else {
                 // Send email using EmailJS only if DB insert succeeds and SDK is loaded
@@ -756,47 +833,74 @@ function initContactForm() {
                             title: "Portfolio Contact Form",
                             time: new Date().toLocaleString()
                         });
-                    } catch (emailErr) {
-                        console.error('EmailJS error:', emailErr);
+                    } catch (_) {
+                        console.warn('EmailJS notification failed.');
                     }
                 } else {
                     console.warn('EmailJS SDK not loaded, skipping email notification.');
                 }
 
-                showFormMsg(`Message sent. I will get back to you soon, ${escapeHTML(name)}.`, 'success');
-                form.reset();
+                completeSuccessfully(name);
             }
-        } catch (err) {
-            console.error('Contact form submission error:', err);
-            setLoading(false);
+        } catch (_) {
             showFormMsg('Network error. Please email me directly.', 'error');
+        } finally {
+            setLoading(false);
         }
     });
+
+    function validateFields(name, email, message) {
+        let firstInvalidField = null;
+        const setError = (input, errorElement, error) => {
+            setFieldError(input, errorElement, error);
+            if (error && !firstInvalidField) firstInvalidField = input;
+        };
+
+        setError(nameInput, fields[0][1],
+            !name ? 'Enter your name.' :
+                name.length > 100 ? 'Name must be 100 characters or fewer.' : '');
+        setError(emailInput, fields[1][1],
+            !email ? 'Enter your email address.' :
+                email.length > 254 ? 'Email must be 254 characters or fewer.' :
+                    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? 'Enter a valid email address.' : '');
+        setError(messageInput, fields[2][1],
+            message.length < 10 ? 'Message must be at least 10 characters.' :
+                message.length > 2000 ? 'Message must be 2,000 characters or fewer.' : '');
+        return firstInvalidField;
+    }
+
+    function setFieldError(input, errorElement, message) {
+        errorElement.textContent = message;
+        if (message) {
+            input.setAttribute('aria-invalid', 'true');
+        } else {
+            input.removeAttribute('aria-invalid');
+        }
+    }
+
+    function completeSuccessfully(name) {
+        fields.forEach(([input, errorElement]) => setFieldError(input, errorElement, ''));
+        const suffix = name ? `, ${name}` : '';
+        showFormMsg(`Message sent. I will get back to you soon${suffix}.`, 'success');
+        form.reset();
+    }
 
     function setLoading(on) {
         submitBtn.classList.toggle('loading', on);
         submitBtn.disabled = on;
     }
+
     function showFormMsg(text, type) {
         formMsg.textContent = text;
         formMsg.className = `form-message ${type === 'success' ? 'msg-success' : 'msg-error'}`;
-        setTimeout(() => { formMsg.textContent = ''; formMsg.className = 'form-message'; }, 7000);
+        clearTimeout(messageTimeout);
+        messageTimeout = setTimeout(() => {
+            formMsg.textContent = '';
+            formMsg.className = 'form-message';
+        }, 7000);
     }
 }
 
-
-// ── Smooth Scroll ─────────────────────────────
-function initSmoothScroll() {
-    document.querySelectorAll('a[href^="#"]').forEach(anchor => {
-        anchor.addEventListener('click', function (e) {
-            const id = this.getAttribute('href');
-            if (id === '#') return;
-            e.preventDefault();
-            const target = document.querySelector(id);
-            if (target) target.scrollIntoView({ behavior: 'smooth' });
-        });
-    });
-}
 
 // ── Theme Toggle & Search Shortcut ────────────
 function initThemeToggle() {
@@ -809,89 +913,19 @@ function initThemeToggle() {
         try { localStorage.setItem('portfolio_theme', next); } catch (_) {}
     });
 
-    document.addEventListener('keydown', (e) => {
-        if (e.key === '/' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) {
-            const searchPill = document.querySelector('.nav-search-pill');
-            if (searchPill) {
-                e.preventDefault();
-                window.location.href = searchPill.getAttribute('href');
-            }
-        }
-    });
-}
-
-// ── Hero Entrance & Subtle Background Parallax ─
-function initHeroMotion() {
-    const hero = document.querySelector('.hero');
-    const bgImg = document.getElementById('hero-bg-img');
-    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-    if (hero) {
-        if (prefersReducedMotion) {
-            hero.classList.add('is-ready');
-        } else {
-            requestAnimationFrame(() => {
-                requestAnimationFrame(() => hero.classList.add('is-ready'));
-            });
-        }
-    }
-
-    if (bgImg && hero && !prefersReducedMotion) {
-        let ticking = false;
-        const updateParallax = () => {
-            const scrollY = window.scrollY;
-            const heroHeight = hero.offsetHeight;
-            if (scrollY <= heroHeight) {
-                const offset = scrollY * 0.22;
-                bgImg.style.transform = `translate3d(0, ${offset}px, 0) scale(1.04)`;
-            }
-            ticking = false;
-        };
-
-        window.addEventListener('scroll', () => {
-            if (!ticking) {
-                ticking = true;
-                requestAnimationFrame(updateParallax);
-            }
-        }, { passive: true });
-    }
-}
-
-// ── Progressive Scroll Reveals ────────────────
-function initScrollReveals() {
-    const targets = document.querySelectorAll('.reveal-on-scroll, .stagger-item');
-    if (!targets.length) return;
-
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || !('IntersectionObserver' in window)) {
-        targets.forEach(el => el.classList.add('is-visible'));
-        return;
-    }
-
-    const observer = new IntersectionObserver((entries, obs) => {
-        entries.forEach(entry => {
-            if (entry.isIntersecting) {
-                entry.target.classList.add('is-visible');
-                obs.unobserve(entry.target);
-            }
-        });
-    }, { threshold: 0.12, rootMargin: '0px 0px -40px 0px' });
-
-    targets.forEach(el => observer.observe(el));
 }
 
 // ── Init ──────────────────────────────────────
 document.addEventListener('DOMContentLoaded', async () => {
     initThemeToggle();
-    initHeroMotion();
+    initCoverLetterModal();
     await renderPortfolio();
-    initScrollReveals();
-    initCounterAnimation();
+    window.startHeroReveal?.();
+    window.initMotionReveals?.();
     initScrollBehaviors();
     initHamburger();
     initContactForm();
-    initSmoothScroll();
 
     // Fetch live GitHub stats (non-blocking)
-    const ghUser = ((await getData()).stats || {}).githubUser || 'thesiddharthagupta';
-    fetchGitHubStats(ghUser);
+    fetchGitHubStats();
 });

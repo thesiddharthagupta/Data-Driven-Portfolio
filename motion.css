@@ -1,0 +1,156 @@
+/* Restrained motion, enabled only after the public-page scripts initialize. */
+@keyframes hero-content-reveal {
+    from {
+        opacity: 0;
+        transform: translateY(12px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.hero.hero-motion-active .hero-eyebrow,
+.hero.hero-motion-active .hero-title,
+.hero.hero-motion-active .hero-description,
+.hero.hero-motion-active .hero-cta,
+.hero.hero-motion-active .hero-availability {
+    animation: hero-content-reveal 420ms ease-out both;
+}
+
+.hero.hero-motion-active .hero-title { animation-delay: 85ms; }
+.hero.hero-motion-active .hero-description { animation-delay: 170ms; }
+.hero.hero-motion-active .hero-cta { animation-delay: 255ms; }
+.hero.hero-motion-active .hero-availability { animation-delay: 340ms; }
+
+.motion-pending {
+    opacity: 0;
+    transform: translateY(12px);
+}
+
+.motion-visible {
+    opacity: 1;
+    transform: none;
+    transition: opacity 340ms ease-out var(--motion-stagger-delay, 0ms),
+        transform 340ms ease-out var(--motion-stagger-delay, 0ms);
+}
+
+.project-card,
+.project-card:hover {
+    transform: none;
+    box-shadow: none;
+    transition: none;
+}
+
+.project-card:hover,
+.project-card:focus-within {
+    border-color: var(--border-strong);
+}
+
+.project-thumbnail img {
+    transition: transform 260ms ease-out;
+}
+
+.project-card:hover .project-thumbnail img,
+.project-card:focus-within .project-thumbnail img {
+    transform: scale(1.025);
+}
+
+.project-actions .view-link::after {
+    content: '→';
+    display: inline-block;
+    margin-left: 0.35rem;
+    transition: transform 180ms ease-out;
+}
+
+.project-card:hover .project-actions .view-link::after,
+.project-card:focus-within .project-actions .view-link::after {
+    transform: translateX(3px);
+}
+
+.case-study-page-link {
+    border: 1px solid var(--border-hairline);
+}
+
+.case-study-page-link:hover,
+.case-study-page-link:focus-visible {
+    border-color: var(--border-strong);
+}
+
+.case-study-page-title::after {
+    content: '→';
+    display: inline-block;
+    margin-left: 0.35rem;
+    transition: transform 180ms ease-out;
+}
+
+.case-study-page-link:hover .case-study-page-title::after,
+.case-study-page-link:focus-visible .case-study-page-title::after {
+    transform: translateX(3px);
+}
+
+.nav-link:focus-visible::after {
+    transform: scaleX(1);
+    transform-origin: left;
+}
+
+.navbar::after {
+    content: '';
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    height: 1px;
+    background: var(--border-strong);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 220ms ease;
+}
+
+.navbar.scrolled::after {
+    opacity: 1;
+}
+
+@media (max-width: 768px) {
+    .nav-links {
+        transform: translateY(-8px);
+        visibility: hidden;
+        transition: opacity 220ms ease, transform 220ms ease;
+    }
+
+    .nav-links.open {
+        transform: translateY(0);
+        visibility: visible;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    html {
+        scroll-behavior: auto;
+    }
+
+    *,
+    *::before,
+    *::after {
+        animation: none !important;
+        transition: opacity 0.01ms linear !important;
+        transform: none !important;
+    }
+
+    .motion-pending,
+    .motion-visible,
+    .hero.hero-motion-active .hero-eyebrow,
+    .hero.hero-motion-active .hero-title,
+    .hero.hero-motion-active .hero-description,
+    .hero.hero-motion-active .hero-cta,
+    .hero.hero-motion-active .hero-availability,
+    .project-card,
+    .project-card:hover,
+    .project-thumbnail img,
+    .case-study-page-link {
+        opacity: 1 !important;
+        transform: none !important;
+        animation: none !important;
+    }
+}

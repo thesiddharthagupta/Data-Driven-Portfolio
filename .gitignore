@@ -33,3 +33,7 @@ test-sync.js
 
 # Local migration backups
 server/.backup-*.json
+
+GH_SYNC_TOKEN=your-token-here
+
+screenshots/
