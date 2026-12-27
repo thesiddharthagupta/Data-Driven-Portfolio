@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>All projects | Siddharth Gupta - Computer Science student and software developer</title>
+    <meta name="description" content="Computer Science student and software developer sharing a curated archive of software projects and public repositories.">
+    <link rel="canonical" href="https://siddharthgupta.com.np/my-projects.html">
+    <meta name="theme-color" content="#0D0E10">
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="https://siddharthgupta.com.np/my-projects.html">
+    <meta property="og:title" content="All projects | Siddharth Gupta - Computer Science student and software developer">
+    <meta property="og:description" content="Computer Science student and software developer sharing a curated archive of software projects and public repositories.">
+    <meta property="og:image" content="https://uflybwitdxbjnjmgdydq.supabase.co/storage/v1/object/public/portfolio-assets/og-image.png">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="All projects | Siddharth Gupta - Computer Science student and software developer">
+    <meta name="twitter:description" content="Computer Science student and software developer sharing a curated archive of software projects and public repositories.">
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 rx=%2220%22 fill=%22%230D0E10%22/><text x=%2250%25%22 y=%2254%25%22 dominant-baseline=%22central%22 text-anchor=%22middle%22 font-family=%22sans-serif%22 font-weight=%22700%22 font-size=%2246%22 fill=%22%23F3F4F6%22>SG</text></svg>">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="motion.css">
+    <script>
+        (function () {
+            try {
+                const saved = localStorage.getItem('portfolio_theme');
+                if (saved === 'light' || saved === 'dark') {
+                    document.documentElement.setAttribute('data-theme', saved);
+                }
+            } catch (_) {}
+        })();
+    </script>
+    <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0" integrity="sha384-xPlYsSCG/gQjLwknZeAPdZpraBh7KIZ+GVbdBo3yzz8sCINvO7Kj215CUGYANena" crossorigin="anonymous"></script>
+    <script defer src="config.js"></script>
+    <script defer src="supabase-init.js"></script>
+</head>
+<body class="projects-page">
+    <a href="#main-content" class="skip-link">Skip to content</a>
+
+    <header class="site-header">
+    <nav class="navbar" id="navbar" aria-label="Primary navigation">
+        <div class="nav-container">
+            <a href="index.html#home" class="logo" aria-label="Sidd Home">
+                Sidd<span class="logo-dot" aria-hidden="true"></span>
+            </a>
+            <ul class="nav-links" id="nav-links">
+                <li><a href="index.html#projects" class="nav-link active" aria-current="page">Work</a></li>
+                <li><a href="index.html#about" class="nav-link">About</a></li>
+                <li><a href="index.html#contact" class="nav-link">Contact</a></li>
+            </ul>
+            <div class="nav-controls">
+                <a href="my-projects.html" class="nav-search-pill" aria-label="Search work" aria-current="page">
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="11" cy="11" r="8"></circle>
+                        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                    </svg>
+                    <span class="nav-search-text">Search work</span>
+                </a>
+                <button type="button" class="theme-toggle" id="theme-toggle" aria-label="Toggle color theme" title="Toggle theme">
+                    <svg class="icon-sun" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="4"></circle>
+                        <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l1.41-1.41"></path>
+                    </svg>
+                    <svg class="icon-moon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+                    </svg>
+                </button>
+                <button type="button" class="hamburger" id="hamburger" aria-label="Open menu" aria-controls="nav-links" aria-expanded="false">
+                    <span></span><span></span><span></span>
+                </button>
+            </div>
+        </div>
+    </nav>
+    </header>
+
+    <main id="main-content">
+        <section class="projects-hero section-editorial" id="projects-hero-section">
+            <div class="container">
+                <div class="section-header-editorial">
+                    <div class="section-kicker">Archive / All repositories</div>
+                    <div class="section-heading-row">
+                        <h1 class="section-title">All projects</h1>
+                        <p class="section-subtitle" id="projects-intro" hidden></p>
+                    </div>
+                </div>
+
+                <div class="project-filters-row">
+                    <div class="search-wrap">
+                        <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <circle cx="11" cy="11" r="8"></circle>
+                            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                        </svg>
+                        <label class="visually-hidden" for="project-search">Search projects</label>
+                        <input type="search" id="project-search" placeholder="Search projects by name, description, or stack...">
+                    </div>
+                    <div class="project-filter-section">
+                        <h2 class="visually-hidden" id="technology-filter-label">Filter by language or technology</h2>
+                        <div class="project-filter-group" id="technology-filters" role="group" aria-labelledby="technology-filter-label"></div>
+                    </div>
+                    <div class="project-filter-section" id="status-filter-section" hidden>
+                        <h2 class="visually-hidden" id="status-filter-label">Filter by status</h2>
+                        <div class="project-filter-group" id="status-filters" role="group" aria-labelledby="status-filter-label"></div>
+                    </div>
+                    <p class="project-count" id="project-count" role="status" aria-live="polite" aria-atomic="true"></p>
+                </div>
+
+                <div class="project-grid" id="all-projects-grid" aria-live="polite">
+                    <div class="loading-spinner-wrap">
+                        <div class="spinner" aria-hidden="true"></div>
+                        <p>Loading projects...</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section class="other-repositories section-editorial" id="other-repositories" hidden>
+            <div class="container">
+                <div class="section-header-editorial">
+                    <div class="section-kicker">GitHub / More work</div>
+                    <div class="section-heading-row">
+                        <h2 class="section-title">Other public repositories</h2>
+                    </div>
+                </div>
+                <div class="other-repository-grid" id="other-repository-grid"></div>
+            </div>
+        </section>
+    </main>
+
+    <footer class="site-footer">
+        <div class="container footer-inner">
+            <div class="footer-left">
+                <p id="footer-text-display"></p>
+            </div>
+            <div class="footer-right">
+                <nav class="footer-nav" aria-label="Footer navigation">
+                    <a href="index.html#projects">Projects</a>
+                    <a href="index.html#about">About</a>
+                    <a href="index.html#skills">Skills</a>
+                    <a href="index.html#resume">Journey</a>
+                    <a href="index.html#contact">Contact</a>
+                </nav>
+                <div class="footer-socials" id="footer-socials"></div>
+            </div>
+        </div>
+    </footer>
+
+    <script src="data.js"></script>
+    <script src="motion.js"></script>
+    <script src="archive.js"></script>
+</body>
+</html>

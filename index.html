@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Siddharth Gupta | Computer Science Student &amp; Software Developer</title>
+    <meta name="description" content="Computer Science student and software developer building practical applications and exploring intelligent systems.">
+    <link rel="canonical" href="https://siddharthgupta.com.np/">
+    <meta name="theme-color" content="#0D0E10">
+    
+    <!-- Open Graph / Facebook -->
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="https://siddharthgupta.com.np/">
+    <meta property="og:title" content="Siddharth Gupta | Computer Science Student &amp; Software Developer">
+    <meta property="og:description" content="Computer Science student and software developer building practical applications and exploring intelligent systems.">
+    <meta property="og:image" content="https://uflybwitdxbjnjmgdydq.supabase.co/storage/v1/object/public/portfolio-assets/og-image.png">
+
+    <!-- Twitter -->
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Siddharth Gupta | Computer Science Student &amp; Software Developer">
+    <meta name="twitter:description" content="Computer Science student and software developer building practical applications and exploring intelligent systems.">
+    <script type="application/ld+json">
+        {
+            "@context": "https://schema.org",
+            "@type": "Person",
+            "name": "Siddharth Gupta",
+            "url": "https://siddharthgupta.com.np/",
+            "sameAs": ["https://github.com/thesiddharthagupta"]
+        }
+    </script>
+
+    <!-- Favicon (Monogram SVG, no emoji) -->
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 rx=%2220%22 fill=%22%230D0E10%22/><text x=%2250%25%22 y=%2254%25%22 dominant-baseline=%22central%22 text-anchor=%22middle%22 font-family=%22sans-serif%22 font-weight=%22700%22 font-size=%2246%22 fill=%22%23F3F4F6%22>SG</text></svg>">
+    
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="motion.css">
+
+    <!-- Apply saved theme before paint to prevent flash -->
+    <script>
+        (function () {
+            try {
+                const saved = localStorage.getItem('portfolio_theme');
+                if (saved === 'light' || saved === 'dark') {
+                    document.documentElement.setAttribute('data-theme', saved);
+                }
+            } catch (_) {}
+        })();
+    </script>
+
+    <!-- Supabase SDK -->
+    <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0" integrity="sha384-xPlYsSCG/gQjLwknZeAPdZpraBh7KIZ+GVbdBo3yzz8sCINvO7Kj215CUGYANena" crossorigin="anonymous"></script>
+    <script defer src="config.js"></script>
+    <script defer src="supabase-init.js"></script>
+    <!-- EmailJS SDK -->
+    <script defer type="text/javascript" src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4.4.1/dist/email.min.js" integrity="sha384-SALc35EccAf6RzGw4iNsyj7kTPr33K7RoGzYu+7heZhT8s0GZouafRiCg1qy44AS" crossorigin="anonymous"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            if (typeof emailjs === 'undefined') return;
+            emailjs.init({ publicKey: "y37YuRFS_RbmnQlRz" });
+        });
+    </script>
+</head>
+<body>
+    <a href="#main-content" class="skip-link">Skip to content</a>
+
+    <!-- Minimal Editorial Navigation -->
+    <header class="site-header">
+    <nav class="navbar" id="navbar" aria-label="Primary navigation">
+        <div class="nav-container">
+            <a href="#home" class="logo" aria-label="Sidd Home">
+                Sidd<span class="logo-dot" aria-hidden="true"></span>
+            </a>
+
+            <ul class="nav-links" id="nav-links">
+                <li><a href="#projects" class="nav-link" data-section="projects">Work</a></li>
+                <li><a href="#about" class="nav-link" data-section="about">About</a></li>
+                <li><a href="#contact" class="nav-link" data-section="contact">Contact</a></li>
+            </ul>
+
+            <div class="nav-controls">
+                <a href="my-projects.html" class="nav-search-pill" aria-label="Search work">
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="11" cy="11" r="8"></circle>
+                        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                    </svg>
+                    <span class="nav-search-text">Search work</span>
+                </a>
+
+                <button type="button" class="theme-toggle" id="theme-toggle" aria-label="Toggle color theme" title="Toggle theme">
+                    <svg class="icon-sun" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="4"></circle>
+                        <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+                    </svg>
+                    <svg class="icon-moon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+                    </svg>
+                </button>
+
+                <button type="button" class="hamburger" id="hamburger" aria-label="Open menu" aria-controls="nav-links" aria-expanded="false">
+                    <span></span><span></span><span></span>
+                </button>
+            </div>
+        </div>
+    </nav>
+    </header>
+
+    <main id="main-content">
+    <!-- 1. Full-Screen Cinematic Hero Section -->
+    <section id="home" class="hero">
+        <div class="container hero-inner">
+            <div class="hero-content">
+                <p class="hero-eyebrow">COMPUTER SCIENCE STUDENT · SOFTWARE DEVELOPER</p>
+                <h1 class="hero-title" id="hero-headline">Building practical software, one project at a time.</h1>
+                <p class="hero-description" id="hero-subheadline">I’m a computer science student learning by building — with a focus on web development, Python, and artificial intelligence.</p>
+
+                <div class="hero-cta">
+                    <a href="#projects" class="btn btn-primary">Explore Projects</a>
+                    <a class="btn btn-secondary" id="resume-btn" target="_blank" rel="noopener noreferrer" hidden>Download Resume</a>
+                    <a href="https://github.com/thesiddharthagupta" id="hero-github-link" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">GitHub</a>
+                </div>
+
+                <p class="hero-location" id="hero-location" hidden><span class="hero-meta-label">Based in</span><span id="hero-location-value"></span></p>
+                <p class="hero-availability" id="hero-availability" hidden><span class="availability-dot" aria-hidden="true"></span><span id="hero-availability-value"></span></p>
+                <img class="hero-profile-photo" id="hero-profile-photo" alt="Profile photo" width="56" height="56" hidden>
+            </div>
+        </div>
+    </section>
+
+    <!-- 2. Selected Work / Projects Section -->
+    <section id="projects" class="projects section-editorial" hidden>
+        <div class="container">
+            <div class="section-header-editorial">
+                <div class="section-kicker">01 / Selected Work</div>
+                <div class="section-heading-row">
+                    <h2 class="section-title">Selected <span>Projects</span></h2>
+                    <p class="section-subtitle">Public GitHub repositories and real-world builds — from systems fundamentals to interactive tools.</p>
+                </div>
+            </div>
+
+            <div class="project-grid" id="project-grid"></div>
+
+            <div class="projects-footer-actions">
+                <a href="my-projects.html" class="btn btn-secondary">View all projects</a>
+            </div>
+        </div>
+    </section>
+
+    <!-- 3. About Me Section -->
+    <section id="about" class="about section-editorial" hidden>
+        <div class="container">
+            <div class="section-header-editorial reveal-on-scroll">
+                <div class="section-kicker">02 / About Me</div>
+                <div class="section-heading-row">
+                    <h2 class="section-title">Background &amp; <span>Focus</span></h2>
+                </div>
+            </div>
+
+            <div class="about-layout reveal-on-scroll">
+                <div class="about-text">
+                    <p class="about-lead" id="about-bio1" hidden></p>
+                    <p class="about-secondary" id="about-bio2" hidden></p>
+                    <p class="about-secondary" id="about-bio3" hidden></p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 4. Technical Skills Section -->
+    <section id="skills" class="skills section-editorial" hidden>
+        <div class="container">
+            <div class="section-header-editorial reveal-on-scroll">
+                <div class="section-kicker">03 / Technical Skills</div>
+                <div class="section-heading-row">
+                    <h2 class="section-title">Stack &amp; <span>Capabilities</span></h2>
+                </div>
+            </div>
+            <div class="skills-grid reveal-on-scroll" id="skills-grid"></div>
+        </div>
+    </section>
+
+    <!-- 5. Experience & Education Section -->
+    <section id="resume" class="resume-section section-editorial" hidden>
+        <div class="container">
+            <div class="section-header-editorial reveal-on-scroll">
+                <div class="section-kicker">04 / Experience &amp; Education</div>
+                <div class="section-heading-row">
+                    <h2 class="section-title">Journey &amp; <span>Credentials</span></h2>
+                </div>
+            </div>
+
+            <div class="resume-timeline" id="resume-timeline">
+                <div class="timeline-group" id="education-group" hidden>
+                    <h3 class="timeline-heading">Education</h3>
+                    <div id="education-list" class="timeline"></div>
+                </div>
+                <div class="timeline-group" id="experience-group" hidden>
+                    <h3 class="timeline-heading">Experience</h3>
+                    <div id="experience-list" class="timeline"></div>
+                </div>
+                <div class="timeline-group" id="achievements-group" hidden>
+                    <h3 class="timeline-heading">Learning and achievements</h3>
+                    <div id="certifications-list" class="timeline"></div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 6. GitHub Activity -->
+    <section id="github-activity" class="github-activity-section section-editorial" hidden>
+        <div class="container">
+            <div class="section-header-editorial">
+                <div class="section-kicker">05 / GitHub</div>
+                <div class="section-heading-row">
+                    <h2 class="section-title">GitHub <span>activity</span></h2>
+                </div>
+            </div>
+            <div class="stats-bar" id="github-stats-bar" aria-label="Synced GitHub activity summary">
+                <div class="stats-grid">
+                    <div class="stat-item">
+                        <span class="stat-number" id="stat-repos"></span>
+                        <span class="stat-label">Public repositories</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-number" id="stat-contributions"></span>
+                        <span class="stat-label">Contributions</span>
+                    </div>
+                </div>
+                <div class="stats-meta-row">
+                    <div class="stats-live-badge" id="stats-live-badge" hidden>
+                        <span class="live-dot" aria-hidden="true"></span> Synced from GitHub
+                    </div>
+                </div>
+                <div class="github-synced-details" id="github-synced-details" hidden>
+                    <div class="github-activity-panel">
+                        <h3>Contribution activity</h3>
+                        <p class="visually-hidden" id="github-contribution-alt"></p>
+                        <div class="contribution-heatmap" id="github-contribution-heatmap" role="img" aria-label="GitHub contribution activity"></div>
+                        <p class="github-heatmap-legend" aria-hidden="true"><span>Less</span><span class="legend-levels"><i data-level="0"></i><i data-level="1"></i><i data-level="2"></i><i data-level="3"></i><i data-level="4"></i></span><span>More</span></p>
+                    </div>
+                    <div class="github-languages-panel">
+                        <h3>Top languages</h3>
+                        <div class="github-language-bar" id="github-language-bar" role="img" aria-label="Top languages by bytes"></div>
+                        <ul class="github-language-legend" id="github-language-legend"></ul>
+                    </div>
+                    <p class="github-last-synced" id="github-last-synced"></p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 7. Contact Section -->
+    <section id="contact" class="contact section-editorial">
+        <div class="container">
+            <div class="section-header-editorial reveal-on-scroll">
+                <div class="section-kicker">06 / Contact</div>
+                <div class="section-heading-row">
+                    <h2 class="section-title">Have an interesting opportunity or idea? Let's connect.</h2>
+                </div>
+            </div>
+
+            <div class="contact-wrapper reveal-on-scroll" id="contact-wrapper">
+                <div class="contact-sidebar" id="contact-sidebar">
+                    <div class="contact-info-card">
+                        <div class="contact-details" id="contact-details" hidden>
+                            <div class="contact-item" id="contact-email-item" hidden>
+                                <span class="contact-label">Direct Email</span>
+                                <a id="contact-email-display"></a>
+                            </div>
+                        </div>
+
+                        <div class="contact-socials-wrap" id="contact-socials-wrap">
+                            <span class="contact-label">Profiles and resume</span>
+                            <div class="contact-socials">
+                                <a class="contact-social-link" id="contact-linkedin" hidden>LinkedIn</a>
+                                <a class="contact-social-link" id="contact-github" hidden>GitHub</a>
+                                <a class="contact-social-link" id="contact-resume" hidden>Resume</a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="contact-form-container">
+                    <form id="dynamic-contact-form" class="dynamic-form" novalidate>
+                        <div class="contact-honeypot" aria-hidden="true">
+                            <label for="contact-website">Leave this field empty</label>
+                            <input type="text" id="contact-website" name="website" tabindex="-1" aria-hidden="true" autocomplete="off">
+                        </div>
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label for="contact-name">Full Name</label>
+                                <input type="text" id="contact-name" name="name" autocomplete="name" aria-describedby="contact-name-error" required>
+                                <span class="field-error" id="contact-name-error" aria-live="polite"></span>
+                            </div>
+                            <div class="form-group">
+                                <label for="contact-email">Email Address</label>
+                                <input type="email" id="contact-email" name="email" autocomplete="email" aria-describedby="contact-email-error" required>
+                                <span class="field-error" id="contact-email-error" aria-live="polite"></span>
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label for="contact-message">Message</label>
+                            <textarea id="contact-message" name="message" rows="5" aria-describedby="contact-message-error" required></textarea>
+                            <span class="field-error" id="contact-message-error" aria-live="polite"></span>
+                        </div>
+                        <button type="submit" class="btn btn-primary submit-btn" id="submit-btn">
+                            <span class="btn-text">Send Message →</span>
+                            <div class="spinner"></div>
+                        </button>
+                        <div id="form-msg" class="form-message" role="status" aria-live="polite" aria-atomic="true"></div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </section>
+    </main>
+
+    <!-- 8. Minimal Footer -->
+    <footer class="site-footer">
+        <div class="container footer-inner">
+            <div class="footer-left">
+                <p id="footer-text-display"></p>
+            </div>
+            <div class="footer-right">
+                <nav class="footer-nav" aria-label="Footer navigation">
+                    <a href="#projects" id="footer-projects-link" hidden>Projects</a>
+                    <a href="#about" id="footer-about-link" hidden>About</a>
+                    <a href="#skills" id="footer-skills-link" hidden>Skills</a>
+                    <a href="#resume" id="footer-resume-link" hidden>Journey</a>
+                    <a href="#github-activity" id="footer-github-link" hidden>GitHub</a>
+                    <a href="#contact">Contact</a>
+                </nav>
+                <div class="footer-socials" id="footer-socials"></div>
+            </div>
+        </div>
+    </footer>
+
+    <!-- Scroll to Top -->
+    <button id="scroll-top" class="scroll-top" aria-label="Scroll to top" onclick="window.scrollTo({top:0,behavior:'smooth'})">↑</button>
+
+    <!-- Cover Letter Modal (Preserved) -->
+    <div id="cover-letter-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-project-title" aria-hidden="true">
+        <div class="modal-content">
+            <button type="button" class="close-modal" id="close-cover-modal" aria-label="Close cover letter">&times;</button>
+            <div class="modal-header">
+                <h2 id="modal-project-title">Project Cover Letter</h2>
+                <div class="modal-badge" id="modal-project-lang"></div>
+            </div>
+            <div class="modal-body">
+                <div class="cover-letter-text" id="cover-letter-content"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-primary" id="copy-cover-letter">Copy to Clipboard</button>
+                <button type="button" class="btn btn-secondary" id="download-cover-letter">Download TXT</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="data.js?v=20261227"></script>
+    <script src="motion.js?v=20261227"></script>
+    <script src="script.js?v=20261227"></script>
+</body>
+</html>

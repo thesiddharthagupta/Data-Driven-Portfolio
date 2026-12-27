@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://siddharthgupta.com.np/sitemap.xml

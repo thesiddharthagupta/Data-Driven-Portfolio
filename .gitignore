@@ -1,0 +1,39 @@
+# Dependencies
+node_modules/
+
+# Environment secrets
+.env
+.env.local
+.env.*.local
+
+# Build output
+dist/
+build/
+
+# OS files
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# IDE / Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Logs
+*.log
+npm-debug.log*
+
+# Test utility files (contain dev credentials)
+test-supabase.js
+test-queries.js
+test-sync.js
+
+# Local migration backups
+server/.backup-*.json
+
+GH_SYNC_TOKEN=your-token-here
+
+screenshots/

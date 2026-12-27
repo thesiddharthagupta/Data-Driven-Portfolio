@@ -1,0 +1,6 @@
+# No CSP or cache rules are set: CSS and JavaScript filenames are not hashed.
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Frame-Options: DENY
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
