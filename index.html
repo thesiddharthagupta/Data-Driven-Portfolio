@@ -36,7 +36,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css">
-    <link rel="stylesheet" href="motion.css">
+    <link rel="stylesheet" href="motion.css">\n    <link rel="stylesheet" href="portfolio-refresh.css">
 
     <!-- Apply saved theme before paint to prevent flash -->
     <script>
@@ -81,13 +81,7 @@
             </ul>
 
             <div class="nav-controls">
-                <a href="my-projects.html" class="nav-search-pill" aria-label="Search work">
-                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <circle cx="11" cy="11" r="8"></circle>
-                        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-                    </svg>
-                    <span class="nav-search-text">Search work</span>
-                </a>
+                <a href="#" class="nav-resume-btn" id="nav-resume-btn" target="_blank" rel="noopener noreferrer" hidden>Resume ↗</a>
 
                 <button type="button" class="theme-toggle" id="theme-toggle" aria-label="Toggle color theme" title="Toggle theme">
                     <svg class="icon-sun" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -108,24 +102,33 @@
     </header>
 
     <main id="main-content">
-    <!-- 1. Full-Screen Cinematic Hero Section -->
+    <!-- 1. Recruiter-focused hero: concise positioning, proof links and subtle neural Earth. -->
     <section id="home" class="hero">
+        <canvas id="neural-grid-canvas" aria-hidden="true"></canvas>
         <div class="container hero-inner">
             <div class="hero-content">
-                <p class="hero-eyebrow">COMPUTER SCIENCE STUDENT · SOFTWARE DEVELOPER</p>
+                <p class="hero-eyebrow">COMPUTER SCIENCE STUDENT / SOFTWARE DEVELOPER</p>
                 <h1 class="hero-title" id="hero-headline">Building software that solves real problems.</h1>
-                <p class="hero-description" id="hero-subheadline">I build practical applications, explore intelligent systems, and turn ideas into working software.</p>
-
+                <p class="hero-description" id="hero-subheadline">I'm Siddharth — a Computer Science student interested in software engineering and intelligent systems. I build practical applications, understand how systems work, and keep improving through hands-on projects.</p>
                 <div class="hero-cta">
-                    <a href="#projects" class="btn btn-primary">Explore Projects</a>
-                    <a class="btn btn-secondary" id="resume-btn" target="_blank" rel="noopener noreferrer" hidden>Download Resume</a>
-                    <a href="https://github.com/thesiddharthagupta" id="hero-github-link" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">GitHub</a>
+                    <a href="#projects" class="btn btn-primary">Explore selected work ↓</a>
+                    <a class="btn btn-secondary" id="resume-btn" target="_blank" rel="noopener noreferrer" hidden>Download resume ↗</a>
+                    <a href="https://github.com/thesiddharthagupta" id="hero-github-link" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">GitHub ↗</a>
                 </div>
-
-                <p class="hero-location" id="hero-location" hidden><span class="hero-meta-label">Based in</span><span id="hero-location-value"></span></p>
-                <p class="hero-availability" id="hero-availability" hidden><span class="availability-dot" aria-hidden="true"></span><span id="hero-availability-value"></span></p>
-                <img class="hero-profile-photo" id="hero-profile-photo" alt="Profile photo" width="56" height="56" hidden>
             </div>
+
+            <aside class="hero-focus-card" aria-label="Current focus">
+                <p class="hero-focus-eyebrow">CURRENT FOCUS / 2026</p>
+                <p class="hero-focus-title">Curious by<br>default.<br>Builder by<br>habit.</p>
+                <p class="hero-focus-stack">Software · Data structures · AI systems</p>
+                <div class="hero-focus-divider" aria-hidden="true"></div>
+                <div class="hero-focus-meta">
+                    <p class="hero-location" id="hero-location" hidden><span class="hero-meta-label">Based in</span><span id="hero-location-value"></span></p>
+                    <p class="hero-availability" id="hero-availability" hidden><span class="availability-dot" aria-hidden="true"></span><span id="hero-availability-value"></span></p>
+                </div>
+            </aside>
+
+            <p class="hero-scroll-note">SCROLL TO EXPLORE ↓</p>
         </div>
     </section>
 
