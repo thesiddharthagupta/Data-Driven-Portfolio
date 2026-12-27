@@ -474,6 +474,17 @@ async function renderPortfolio() {
             resumeBtn.removeAttribute('href');
         }
     }
+    const navResumeBtn = document.getElementById('nav-resume-btn');
+    if (navResumeBtn) {
+        const navResumeUrl = settingResumeUrl !== '#' ? settingResumeUrl : profileResumeUrl;
+        if (navResumeUrl !== '#') {
+            navResumeBtn.href = navResumeUrl;
+            navResumeBtn.hidden = false;
+        } else {
+            navResumeBtn.hidden = true;
+            navResumeBtn.removeAttribute('href');
+        }
+    }
     const githubButton = document.getElementById('hero-github-link');
     if (githubButton) {
         const githubUrl = safeHttpUrl((data.socials || {}).github || 'https://github.com/thesiddharthagupta');
@@ -917,6 +928,9 @@ function initThemeToggle() {
 
 // ── Init ──────────────────────────────────────
 document.addEventListener('DOMContentLoaded', async () => {
+    if (window.NeuralGrid && document.getElementById('neural-grid-canvas') && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        window.portfolioNeuralGrid = new window.NeuralGrid('neural-grid-canvas', { showGlobe: true });
+    }
     initThemeToggle();
     initCoverLetterModal();
     await renderPortfolio();
