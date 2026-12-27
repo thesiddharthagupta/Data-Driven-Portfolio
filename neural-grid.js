@@ -40,9 +40,9 @@ class NeuralGrid {
         // Brand colors
         this.colors = {
             indigo:  { r: 99,  g: 102, b: 241 },
-            pink:    { r: 236, g: 72,  b: 153 },
+            pink:    { r: 140, g: 183, b: 255 },
             emerald: { r: 16,  g: 185, b: 129 },
-            cyan:    { r: 34,  g: 211, b: 238 },
+            cyan:    { r: 82,  g: 107, b: 150 },
         };
 
         // Continent zones: [lat°, lon°, angularRadius°]
