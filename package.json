@@ -2,7 +2,7 @@
   "name": "data-driven-portfolio-main",
   "version": "1.0.0",
   "description": "A highly customizable, responsive, and modern personal portfolio designed specifically for Computer Science students and developers.",
-  "main": "admin.js",
+  "main": "server/index.js",
   "scripts": {
     "start": "node server/index.js",
     "dev": "node server/index.js",

@@ -36,6 +36,28 @@ A highly customizable, responsive, and modern personal portfolio designed specif
    ```
 3. Open `index.html` in your web browser. (Alternatively, use a local server like VS Code's "Live Server" extension for the best experience).
 
+## 📁 Project Structure
+
+```text
+index.html                 Public portfolio entry point
+my-projects.html           Project archive page
+project.html               Project case study page
+admin/                     Admin dashboard HTML
+assets/
+  css/                     Public and admin stylesheets
+  js/
+    core/                  Shared configuration, data, Supabase, and thumbnail services
+    pages/                 Public page entry scripts
+    admin/                 Admin panel and GitHub sync scripts
+    components/            Reusable legacy component scripts
+  hero-keyboard.jpg        Public hero artwork
+components/
+  background/              Modular background components
+server/                    Express server, API routes, sync service, and migrations
+scripts/                   Repository maintenance and deployment utilities
+.github/workflows/         GitHub automation
+```
+
 ## ⚙️ Administration & Configuration
 
 To edit the portfolio content:
