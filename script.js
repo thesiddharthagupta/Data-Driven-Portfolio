@@ -512,7 +512,7 @@ async function renderPortfolio() {
             .filter(project => project && project.visible === true && displayText(project.title))
             .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
         const featuredProjects = visibleProjects.filter(project => project.featured === true || project.is_featured === true);
-        const selectedProjects = (featuredProjects.length ? featuredProjects : visibleProjects).slice(0, 4);
+        const selectedProjects = featuredProjects.slice(0, 3);
         const projectSection = document.getElementById('projects');
         if (projectSection) projectSection.hidden = selectedProjects.length === 0;
         setSectionLinksVisible('projects', selectedProjects.length > 0);

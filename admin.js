@@ -775,6 +775,7 @@ async function loadProjects() {
             .from('projects')
             .select('*')
             .order('is_featured', { ascending: false })
+            .order('sort_order', { ascending: true })
             .order('updated_at', { ascending: false });
 
         if (error) throw error;
@@ -808,6 +809,8 @@ async function loadProjects() {
                     <h4>${escapeAdminHTML(proj.title)}</h4>
                     <div class="project-admin-actions">
                         <button class="btn-icon-admin" onclick="openProjectEditModalById('${safeId}')" title="Edit project details">📝</button>
+                        ${isPinned ? `<button class="btn-icon-admin" onclick="moveFeatured('${safeId}', -1)" title="Move earlier">⬆</button>
+                        <button class="btn-icon-admin" onclick="moveFeatured('${safeId}', 1)" title="Move later">⬇</button>` : ''}
                         <button class="btn-icon-admin ${isPinned ? 'active' : ''}" onclick="togglePin('${safeId}', ${isPinned})" title="${isPinned ? 'Unpin' : 'Pin'} project">📌</button>
                         <button class="btn-icon-admin ${isHidden ? 'active' : ''}" onclick="toggleHide('${safeId}', ${Boolean(isHidden)})" title="${isHidden ? 'Show' : 'Hide'} project">${isHidden ? '🙈' : '👁️'}</button>
                         <button class="btn-icon-admin" onclick="deleteProject('${safeId}')" title="Delete project" style="color:#f87171;">🗑️</button>
@@ -840,6 +843,18 @@ function escapeAdminHTML(str) {
 
 async function togglePin(id, current) {
     const supabase = getSupabase();
+    if (!current) {
+        const { data: featuredProjects, error: featuredError } = await supabase
+            .from('projects')
+            .select('id, featured, is_featured');
+        if (featuredError) return showToast('Error: ' + featuredError.message, 'error');
+        const featuredCount = (featuredProjects || []).filter(project =>
+            Boolean(project.featured ?? project.is_featured)
+        ).length;
+        if (featuredCount >= 3) {
+            return showToast('Only 3 selected projects are allowed. Unpin one first.', 'error');
+        }
+    }
     const { data: rows, error } = await supabase.from('projects').update({
         featured: !current,
         is_featured: !current,
@@ -849,6 +864,35 @@ async function togglePin(id, current) {
     if (!rows || rows.length === 0) return showToast('Save blocked: not an admin session or row not found', 'error');
     loadProjects();
     showToast(current ? 'Project unpinned' : 'Project pinned');
+}
+
+async function moveFeatured(id, direction) {
+    const supabase = getSupabase();
+    const { data: projects, error } = await supabase
+        .from('projects')
+        .select('id, featured, is_featured, sort_order')
+        .order('sort_order', { ascending: true })
+        .order('updated_at', { ascending: false });
+    if (error) return showToast('Error: ' + error.message, 'error');
+
+    const featured = (projects || [])
+        .filter(project => Boolean(project.featured ?? project.is_featured))
+        .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
+    const index = featured.findIndex(project => String(project.id) === String(id));
+    const swapIndex = index + direction;
+    if (index < 0 || swapIndex < 0 || swapIndex >= featured.length) return;
+
+    [featured[index], featured[swapIndex]] = [featured[swapIndex], featured[index]];
+    const updates = await Promise.all(featured.map((project, order) =>
+        supabase
+            .from('projects')
+            .update({ sort_order: order, display_order: order, updated_at: new Date() })
+            .eq('id', project.id)
+            .select('id')
+    ));
+    const updateError = updates.find(result => result.error)?.error;
+    if (updateError) return showToast('Error: ' + updateError.message, 'error');
+    await loadProjects();
 }
 
 async function toggleHide(id, current) {
@@ -1089,6 +1133,24 @@ async function saveProjectEdit() {
     if (!['completed', 'in-progress', 'prototype'].includes(status)) {
         showToast('Invalid project status.', 'error');
         return;
+    }
+    if (featured) {
+        const supabaseForFeatured = getSupabase();
+        const { data: featuredProjects, error: featuredError } = await supabaseForFeatured
+            .from('projects')
+            .select('id, featured, is_featured');
+        if (featuredError) {
+            showToast('Error: ' + featuredError.message, 'error');
+            return;
+        }
+        const featuredCount = (featuredProjects || []).filter(project =>
+            String(project.id) !== String(id) &&
+            Boolean(project.featured ?? project.is_featured)
+        ).length;
+        if (featuredCount >= 3) {
+            showToast('Only 3 selected projects are allowed. Unpin one first.', 'error');
+            return;
+        }
     }
 
     const screenshotsRaw = (document.getElementById('edit-project-screenshots')?.value || '')

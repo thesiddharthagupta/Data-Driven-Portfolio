@@ -71,7 +71,9 @@ async function githubGraphQL(token, query, variables) {
     });
 
     if (!res.ok) {
-        const hint = res.status === 401 ? ' GH_SYNC_TOKEN is missing or invalid.' : '';
+        const hint = res.status === 401
+            ? ' The configured GitHub token is missing or invalid.'
+            : '';
         throw new Error(`GitHub GraphQL HTTP ${res.status}.${hint}`);
     }
 
@@ -217,7 +219,7 @@ async function main() {
     const ghUsername = process.env.GITHUB_USERNAME || 'thesiddharthagupta';
 
     if (!ghToken) {
-        console.error('GH_SYNC_TOKEN is missing or invalid.');
+        console.error('No GitHub token is available. Configure GH_SYNC_TOKEN or run this in GitHub Actions.');
         process.exitCode = 1;
         return;
     }
